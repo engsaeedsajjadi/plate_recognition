@@ -13,6 +13,9 @@ x-api-env: &api-env
   ANPR_LOG_LEVEL: ${ANPR_LOG_LEVEL:-INFO}
   ANPR_STORAGE_ROOT: /app/var/storage
   ANPR_GIT_COMMIT: ${ANPR_GIT_COMMIT:-}
+  ANPR_RECOGNITION_EXECUTION: ${ANPR_RECOGNITION_EXECUTION:-worker}
+  ANPR_POLICY_AUTO_ACCEPT: ${ANPR_POLICY_AUTO_ACCEPT:-0.85}
+  ANPR_POLICY_REVIEW: ${ANPR_POLICY_REVIEW:-0.5}
 
 services:
   postgres:
@@ -43,7 +46,7 @@ services:
     restart: unless-stopped
 
   migrate:
-    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile, target: api }
     image: anpr-api:${ANPR_IMAGE_TAG:-dev}
     environment: *api-env
     working_dir: /app/apps/api
@@ -63,11 +66,19 @@ services:
     restart: unless-stopped
 
   worker:
-    image: anpr-api:${ANPR_IMAGE_TAG:-dev}
-    environment: *api-env
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile, target: worker }
+    image: anpr-worker:${ANPR_IMAGE_TAG:-dev}
+    environment:
+      <<: *api-env
+      # The detector weights are not in the image: mount the folder that contains them.
+      ANPR_DETECTOR_WEIGHTS: /models/yolov3-license-plate.weights
+      ANPR_DETECTOR_INPUT_SIZE: ${ANPR_DETECTOR_INPUT_SIZE:-416}
+      ANPR_INFERENCE_DEVICE: ${ANPR_INFERENCE_DEVICE:-cpu}
     command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=${ANPR_WORKER_CONCURRENCY:-2}"]
     volumes:
       - storage:/app/var/storage
+      - ${ANPR_MODELS_DIR:-./ai/models/yolov3-license-plate}:/models:ro
+      - hezar-cache:/app/var/hezar-cache
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -97,6 +108,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  hezar-cache:
   postgres-data:
   redis-data:
   storage:

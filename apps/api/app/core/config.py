@@ -53,6 +53,31 @@ class Settings(BaseSettings):
     # --- storage ------------------------------------------------------------
     storage_root: Path = REPO_ROOT / "var" / "storage"
 
+    # --- recognition --------------------------------------------------------
+    # worker: inference runs in Celery workers (models are never loaded in the API process).
+    # inline: inference runs in the API process thread pool (small single-machine installs, tests).
+    recognition_execution: Literal["worker", "inline"] = "worker"
+    recognition_wait_s: float = Field(default=20.0, ge=0, le=120)
+    """How long POST /recognition/image waits for the result before answering 202."""
+    upload_max_bytes: int = Field(default=15 * 1024 * 1024, ge=1024)
+    upload_max_pixels: int = Field(default=40_000_000, ge=10_000)
+
+    detector_backend: Literal["darknet", "onnx"] = "darknet"
+    detector_cfg: Path | None = None
+    """Darknet cfg; defaults to the bundled ai/models/yolov3-license-plate/yolov3-license-plate.cfg."""
+    detector_weights: Path | None = None
+    """Darknet .weights or .onnx file; defaults to ai/models/yolov3-license-plate/<name>.weights."""
+    detector_onnx_layout: Literal["yolov8", "yolov5"] = "yolov8"
+    detector_input_size: int = Field(default=416, ge=32, le=2048, multiple_of=32)
+    detector_confidence: float = Field(default=0.5, gt=0, lt=1)
+    detector_iou: float = Field(default=0.4, gt=0, lt=1)
+    ocr_model: str = "hezarai/crnn-fa-64x256-license-plate-recognition"
+    ocr_cache_dir: str | None = None
+    ocr_resize_mode: Literal["letterbox", "stretch", "none"] = "letterbox"
+    inference_device: Literal["cpu", "cuda"] = "cpu"
+    policy_auto_accept: float = Field(default=0.85, ge=0, le=1)
+    policy_review: float = Field(default=0.5, ge=0, le=1)
+
     # --- logging ------------------------------------------------------------
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "console"] = "json"

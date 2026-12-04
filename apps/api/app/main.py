@@ -21,7 +21,9 @@ from app.core.logging import configure_logging
 from app.database.session import Database
 from app.middleware.request_context import RequestContextMiddleware, SecurityHeadersMiddleware
 from app.modules.health.router import router as health_router
+from app.modules.recognition.router import router as recognition_router
 from app.services.redis_client import create_redis
+from app.services.storage import LocalFileStorage
 from app.worker.celery_app import create_celery
 
 log = logging.getLogger(__name__)
@@ -37,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.db = Database(settings)
         app.state.redis = create_redis(settings)
         app.state.celery = create_celery(settings)
+        app.state.storage = LocalFileStorage(settings.storage_root)
         log.info("API starting", extra={"environment": settings.environment.value, "version": __version__})
         try:
             yield
@@ -73,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health_router, prefix=settings.api_prefix)
+    app.include_router(recognition_router, prefix=settings.api_prefix)
     return app
 
 

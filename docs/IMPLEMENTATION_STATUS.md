@@ -1,50 +1,63 @@
 # Implementation Status
 
-Last updated: 2026-12-04 · Branch: `feature/phase-0-audit-and-foundation`
+Last updated: 2026-12-04 · Branch: `feature/phase-2-recognition-engine`
 
 Statuses: **COMPLETE** · **PARTIALLY COMPLETE** · **NOT IMPLEMENTED** · **BLOCKED** · **NOT VERIFIED**.
 A feature is COMPLETE only when it works and is covered by a test that was actually run.
 
 ## Phase 0 — Repository audit: COMPLETE
 
-`docs/audit/*`. Detection verified on the owner's machine; OCR could not be executed (Hugging Face blocked).
+`docs/audit/*`.
 
-## Phase 1 — Core foundation: PARTIALLY COMPLETE
+## Phase 1 — Core foundation: COMPLETE (except Nginx runtime check)
 
 | Item | Status | Evidence |
 |---|---|---|
-| Project structure (`apps/api`, `apps/web`, `infrastructure`, `docs`) | COMPLETE | – |
-| FastAPI app factory, `/api/v1` prefix, OpenAPI | COMPLETE | tests |
-| Configuration via env (`ANPR_*`), `.env.example`, production safety checks | COMPLETE | `test_config_and_logging.py` |
-| Structured JSON logging, correlation IDs, secret redaction (RTSP/DB URLs, bearer tokens, sensitive keys) | COMPLETE | `test_config_and_logging.py`, `test_middleware_and_errors.py` |
-| Consistent error envelope, no internal detail leakage on 500 | COMPLETE | `test_middleware_and_errors.py` |
-| Security headers, configurable CORS | COMPLETE | `test_middleware_and_errors.py` |
-| SQLAlchemy 2 async + PostgreSQL, UUID/UTC mixins, naming conventions | COMPLETE | used by readiness/migration tests |
-| Alembic (async), baseline migration, up/down round-trip | COMPLETE | `test_migrations_and_worker.py` against PostgreSQL 16 |
-| Redis client | COMPLETE | readiness tests against Redis 7 |
-| Celery app + heartbeat task | COMPLETE | real worker subprocess in `test_health.py` |
-| Health: liveness, readiness (DB, schema-at-head, Redis, worker), system info | COMPLETE | `test_health.py` |
-| Next.js dashboard shell: RTL/LTR, self-hosted Vazirmatn, light/dark, live status page on real API | COMPLETE | `npm run build`; vitest; browser screenshots against the running API |
-| Docker images (API/worker, web) | NOT VERIFIED | Docker Hub blocked in the build environment; CI job `images` builds them |
-| `docker-compose.yml` | NOT VERIFIED (syntax validated) | `docker compose config --quiet` passes; stack not started |
-| Nginx reverse proxy config | NOT VERIFIED | nginx not installable in the build environment |
-| CI workflow (lint, tests with Postgres/Redis services, web build, image build) | NOT VERIFIED | written; runs on first push to GitHub |
-| Persistent file storage abstraction | NOT IMPLEMENTED | Phase 2 (needed by recognition uploads) |
-| `docker-compose.edge.yml`, `docker-compose.production.yml` | NOT IMPLEMENTED | Phases 7–8; not created as empty placeholders |
+| FastAPI app, config, logging + redaction, correlation IDs, error envelope, security headers, CORS | COMPLETE | API tests |
+| PostgreSQL + async SQLAlchemy, Alembic with tested downgrade | COMPLETE | migration round-trip test |
+| Redis, Celery, health (live/ready/info) | COMPLETE | tests incl. real worker subprocess |
+| Next.js dashboard shell (RTL/LTR, Vazirmatn, light/dark, status page) | COMPLETE | build, vitest, browser screenshots |
+| Docker images + `docker-compose.yml` build | COMPLETE | GitHub Actions run `47300332707` (`images` job: `docker compose build` passed) |
+| Compose stack actually started end-to-end | NOT VERIFIED | images built in CI, stack not started |
+| Nginx reverse proxy | NOT VERIFIED | config not executed |
+| CI (lint, tests with Postgres/Redis, web, images) | COMPLETE | run `47300332707` all jobs green |
 
-## Phases 2–8: NOT IMPLEMENTED
+## Phase 2 — AI recognition: PARTIALLY COMPLETE
 
-AI recognition engine, enterprise backend (auth, tenants, cameras, vehicles, events), dashboard pages,
-live ANPR, access control, parking, hybrid/edge, production hardening.
+| Item | Status | Evidence / limitation |
+|---|---|---|
+| Detector interface, box validation, NMS, configurable thresholds | COMPLETE | `ai/tests/test_detection.py` |
+| YOLOv3 Darknet/OpenCV adapter (migrated from `pelak.py`), model SHA-256 versioning | COMPLETE | Real weights on owner's machine: 4/4 samples detected, same scores as the original code (`test_real_yolov3_detects_a_plate_in_every_sample` passed there) |
+| ONNX Runtime adapter (yolov8/yolov5 layouts, CPU; CUDA selectable) | PARTIALLY COMPLETE | Verified with synthetic ONNX graphs; no real ONNX plate model exists; CUDA untested |
+| GPU inference | NOT VERIFIED | no GPU in any test environment |
+| OCR interface, letterbox preprocessing, batching | COMPLETE | `ai/tests/test_ocr.py` |
+| Hezar CRNN adapter | NOT VERIFIED / BLOCKED | contract tested with a stand-in; real model never executed (Hugging Face unreachable). Run `ANPR_TEST_OCR_MODEL=1 pytest ai/tests/test_ocr.py` on a machine with access. |
+| Character-level OCR confidence | NOT IMPLEMENTED | Hezar does not expose it; field exists in `OcrResult` |
+| Image validation (magic bytes, size, pixel limits), quality assessment | COMPLETE | `test_preprocessing.py`, API upload tests |
+| Rotation correction (deskew) | COMPLETE | synthetic rotated plates ±7…15° |
+| Full perspective (keystone) correction | NOT IMPLEMENTED | |
+| Vehicle detection (optional stage) | NOT IMPLEMENTED | |
+| Normalisation (Persian/Arabic digits, letter variants) | COMPLETE | `test_validation.py` |
+| Iranian plate format registry (standard, motorcycle; configurable) | COMPLETE | `test_validation.py`; letter categories informational, need regulatory verification |
+| Government/special/diplomatic formats beyond the standard layout | PARTIALLY COMPLETE | letters registered; distinct layouts not modelled (no data) |
+| Confidence policy (auto/review/reject), configurable thresholds | COMPLETE | `test_pipeline.py`; thresholds uncalibrated |
+| Multi-plate pipeline with stage timings | COMPLETE | `test_pipeline.py`, API tests |
+| Storage abstraction (local filesystem, atomic writes, key validation) | COMPLETE | `test_storage_rejects_unsafe_keys`; S3 adapter NOT IMPLEMENTED |
+| DB: `model_versions`, `recognition_runs`, `recognition_results`, `recognition_reviews` + migration `0002` | COMPLETE | `alembic check` clean; round-trip test |
+| API: image (sync-with-timeout), jobs (async), job status, results search/pagination, result detail, media, engine status | COMPLETE | `test_recognition.py` (19 tests) |
+| Worker execution (models only in Celery workers) | COMPLETE | end-to-end test with a real Celery worker process |
+| Review workflow (confirm/correct/reject, history, originals preserved) | COMPLETE | `test_review_workflow_preserves_original`; reviewer is free text until Phase 3 auth |
+| Recognition endpoints protected | PARTIALLY COMPLETE | refused in production until auth (Phase 3); open in development |
+| Legacy `pelak.py` on the shared engine | COMPLETE | `legacy_tests/test_pelak.py` (fake models); real OCR not run |
+| AI evaluation (accuracy) | BLOCKED | no labelled dataset |
+| Worker Docker image (PyTorch CPU + Hezar) | NOT VERIFIED | Dockerfile target `worker` written; next CI run builds it |
 
-## Legacy
-
-`pelak.py` Flask demo: unchanged and still functional where the weights and Hezar model are available.
+## Phases 3–8: NOT IMPLEMENTED
 
 ## Known blockers
 
 | Blocker | Impact | Action needed |
 |---|---|---|
-| Hugging Face unreachable from build environment | Hezar OCR cannot be executed here | Run OCR tests on a machine with access, or provide a local model cache |
-| Detector weights only on owner's machine; licence unknown | Detection tests skip in CI | Owner to confirm licence; supply path via configuration |
-| Docker Hub unreachable from build environment | Images not built locally | Verified by CI after push |
+| Hugging Face unreachable from build environment | Hezar OCR never executed | Run the opt-in OCR test on a machine with access, or provide a cache directory |
+| Detector weights only on owner's machine; licence unknown | Real detection tests run only there | Owner to confirm licence |
+| No labelled evaluation dataset | No accuracy figures, thresholds uncalibrated | Collect and label an independent test set |

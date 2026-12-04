@@ -1,6 +1,23 @@
 # Changelog
 
-## [Unreleased] — `feature/phase-0-audit-and-foundation`
+## [Unreleased] — `feature/phase-2-recognition-engine`
+
+### Added
+- `ai/` recognition engine: detector interface + YOLOv3 Darknet/OpenCV and ONNX Runtime adapters,
+  OCR interface + Hezar CRNN adapter (batched, letterbox), image validation and quality assessment,
+  deskew, CLAHE, Persian/Arabic normalisation, configurable Iranian plate format registry,
+  confidence policy, multi-plate pipeline with timings and model versions.
+- API `recognition` module: storage abstraction, migration `0002` (model versions, runs, results, reviews),
+  image/job endpoints, result search, media endpoints, engine status, review workflow.
+- Celery tasks `recognition.process_run`, `recognition.engine_status`; worker Docker target with PyTorch CPU.
+- Docs: `AI_PIPELINE.md`, `DATABASE_SCHEMA.md`.
+
+### Changed
+- `yolov3-license-plate.cfg` and `license_plate.names` moved to `ai/models/yolov3-license-plate/`.
+- `pelak.py` now runs on the shared engine (weights still found at the old location).
+- `requirements.txt` installs the package with the `legacy` and `ocr` extras.
+
+## `feature/phase-0-audit-and-foundation`
 
 ### Added
 - Phase 0 audit: `docs/audit/REPOSITORY_AUDIT.md`, `EXISTING_FEATURES.md`, `TECHNICAL_RISKS.md`, `MIGRATION_PLAN.md`.

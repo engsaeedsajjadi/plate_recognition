@@ -27,3 +27,29 @@ implemented endpoints only.
 | GET | `/api/v1/system/info` | none | Name, version, environment, git commit |
 
 Health endpoints are unauthenticated by design (probes). Their detail strings are redacted of credentials.
+
+### Recognition (`/api/v1/recognition`)
+
+> **No authentication yet.** Until Phase 3, these endpoints answer `403 authentication_not_configured`
+> when `ANPR_ENVIRONMENT=production`. They work in development/test only.
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/recognition/image` | multipart `file`. Waits up to `ANPR_RECOGNITION_WAIT_S` (default 20 s). `200` with the job when it finished (status `completed` or `failed`), `202` when still processing. |
+| POST | `/recognition/jobs` | multipart `file`. Queues and returns `202` immediately. |
+| GET | `/recognition/jobs/{job_id}` | Job status, image metadata, quality, timings, model versions, results. |
+| GET | `/recognition/jobs/{job_id}/image` | Original image bytes. |
+| GET | `/recognition/results` | Search: `plate` (substring, any digit script; matches original or corrected text), `decision`, `review_status`, `created_from`, `created_to`, `limit` (1–200), `offset`. Returns `{items,total,limit,offset}`. |
+| GET | `/recognition/results/{id}` | Result with review history. |
+| GET | `/recognition/results/{id}/crop` | Plate crop (JPEG). |
+| POST | `/recognition/results/{id}/review` | `{"action":"confirm"\|"correct"\|"reject","corrected_text"?,"reason"?,"reviewer"}`. Corrections are normalised and must match a registered plate format (`422 invalid_plate` otherwise). Original OCR fields are never changed. |
+| GET | `/recognition/engine` | Which models a worker (or the API process in inline mode) has loaded; `503` when no worker answers. |
+
+Upload errors: `413 file_too_large|image_too_large`, `415 unsupported_type`, `422 corrupt_image|empty_file`.
+Job failure codes: `engine_unavailable` (model missing/unloadable — message says which), `processing_error`
+(internal; details only in logs).
+
+Result fields: `raw_text` (exact OCR output), `normalized_text`, `display_text` (Persian digits),
+`detection_confidence`, `ocr_confidence`, `validation_score`, `confidence`, `validation{status,format,category,parts,issues}`,
+`decision`, `review_status`, `corrected_text`, `final_text`. Media are served only through these endpoints;
+storage paths are never returned.

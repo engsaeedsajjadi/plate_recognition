@@ -3,9 +3,9 @@
 Automatic Number Plate Recognition (ANPR) platform for Iranian vehicle plates, being built from the
 original single-file Flask demo into a modular, multi-tenant product (cloud, on-premise and edge).
 
-> **Status:** early development. Phase 0 (audit) and Phase 1 (foundation) are done.
-> The recognition engine, enterprise modules, live cameras, access control and parking are **not
-> implemented yet**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the honest,
+> **Status:** early development. Phase 0 (audit) and Phase 1 (foundation) are done; Phase 2
+> (recognition engine and API) is partially complete — the Hezar OCR model has not yet been executed in
+> testing. Enterprise modules, live cameras, access control and parking are **not implemented yet**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the honest,
 > per-feature state and [docs/ROADMAP.md](docs/ROADMAP.md) for the plan.
 
 ## Repository layout
@@ -15,8 +15,8 @@ apps/api/        FastAPI backend (modular monolith), Alembic migrations, tests
 apps/web/        Next.js + TypeScript + Tailwind dashboard (Persian RTL / English LTR)
 infrastructure/  Dockerfiles, Nginx
 docs/            audit, architecture, API, testing, roadmap, status
-pelak.py         legacy Flask demo (still works; migrated onto the new engine in Phase 2)
-yolov3-license-plate.cfg / license_plate.names   detector config (weights not in Git)
+ai/              recognition engine (detection, OCR, validation, pipeline); detector cfg in ai/models/
+pelak.py         legacy Flask demo, now running on the ai/ engine
 samples/         sample plate images
 ```
 
@@ -59,16 +59,25 @@ cd apps/web && npm run lint && npm run typecheck && npm test
 
 ## Legacy demo (پلاک‌یاب)
 
-The original Flask app still runs exactly as before:
+The original Flask page still works, now on the shared engine:
 
 ```bash
-pip install -e ".[legacy]" hezar
+pip install -r requirements.txt
 python pelak.py               # http://127.0.0.1:5000
 ```
 
-It needs `yolov3-license-plate.weights` (≈235 MB, not in Git) next to `pelak.py`, and network access
+It needs `yolov3-license-plate.weights` (≈235 MB, not in Git) in `ai/models/yolov3-license-plate/`
+(the old location next to `pelak.py` still works, or set `ANPR_DETECTOR_WEIGHTS`), and network access
 to Hugging Face on first run to download the Hezar OCR model. OpenCV must be 4.x — OpenCV 5 removed
 Darknet support.
+
+## Recognition API
+
+With the stack running, `POST /api/v1/recognition/image` (multipart `file`) returns detected plates
+with raw/normalised text, confidences and a decision (auto-accept / review / reject). The worker needs
+the weights: set `ANPR_MODELS_DIR` in `.env` to the folder containing `yolov3-license-plate.weights`.
+See [docs/architecture/AI_PIPELINE.md](docs/architecture/AI_PIPELINE.md) and
+[docs/api/API_REFERENCE.md](docs/api/API_REFERENCE.md).
 
 ## Model files
 

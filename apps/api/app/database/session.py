@@ -10,10 +10,10 @@ from app.core.config import Settings
 
 
 class Database:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, *, pool_size: int | None = None) -> None:
         self.engine: AsyncEngine = create_async_engine(
             settings.database_url,
-            pool_size=settings.database_pool_size,
+            pool_size=pool_size or settings.database_pool_size,
             pool_pre_ping=True,
             echo=settings.database_echo,
             # All timestamps are stored and compared in UTC.
