@@ -48,6 +48,7 @@ services:
   migrate:
     build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile, target: api }
     image: anpr-api:${ANPR_IMAGE_TAG:-dev}
+    pull_policy: build
     environment: *api-env
     working_dir: /app/apps/api
     command: ["alembic", "upgrade", "head"]
@@ -56,7 +57,9 @@ services:
     restart: "no"
 
   api:
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile, target: api }
     image: anpr-api:${ANPR_IMAGE_TAG:-dev}
+    pull_policy: build
     environment: *api-env
     volumes:
       - storage:/app/var/storage
@@ -68,6 +71,7 @@ services:
   worker:
     build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile, target: worker }
     image: anpr-worker:${ANPR_IMAGE_TAG:-dev}
+    pull_policy: build
     environment:
       <<: *api-env
       # The detector weights are not in the image: mount the folder that contains them.
@@ -92,6 +96,7 @@ services:
   web:
     build: { context: apps/web, dockerfile: ../../infrastructure/docker/web.Dockerfile }
     image: anpr-web:${ANPR_IMAGE_TAG:-dev}
+    pull_policy: build
     depends_on:
       api: { condition: service_healthy }
     restart: unless-stopped

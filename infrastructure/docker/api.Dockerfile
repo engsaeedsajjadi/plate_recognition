@@ -9,9 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONPATH=/app/apps/api
 
-# libgl/libglib are required by OpenCV even in headless mode on slim images.
+# opencv-python-headless needs only glib (no OpenGL/Mesa stack).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libglib2.0-0 libgl1 \
+    && apt-get install -y --no-install-recommends libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system anpr && useradd --system --gid anpr --home /app anpr
@@ -22,7 +22,7 @@ COPY ai /app/ai
 
 # ---------------------------------------------------------------------------------------------------
 FROM base AS api
-RUN pip install ".[api]"
+RUN pip install ".[api]" && python -c "import cv2, ai.pipelines"
 COPY apps/api /app/apps/api
 RUN mkdir -p /app/var/storage && chown -R anpr:anpr /app/var
 USER anpr
@@ -35,7 +35,8 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-
 FROM base AS worker
 # CPU-only PyTorch keeps the image ~1 GB instead of pulling CUDA libraries. Build a CUDA variant separately.
 RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
-    && pip install ".[api,onnx,ocr]"
+    && pip install ".[api,onnx,ocr]" \
+    && python -c "import cv2, onnxruntime, hezar, ai.pipelines; assert hasattr(cv2.dnn, 'readNetFromDarknet')"
 COPY apps/api /app/apps/api
 RUN mkdir -p /app/var/storage /app/var/hezar-cache && chown -R anpr:anpr /app/var
 USER anpr

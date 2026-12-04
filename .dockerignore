@@ -1,0 +1,19 @@
+# Keep the build context small and never bake model weights or secrets into images.
+.git
+.github
+.env
+**/.env
+*.weights
+*.onnx
+*.pt
+var/
+static/uploads/
+samples/
+docs/
+**/__pycache__
+**/*.pyc
+.venv
+venv
+*.egg-info
+apps/web
+legacy_tests
