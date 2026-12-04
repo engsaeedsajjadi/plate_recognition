@@ -5,3 +5,14 @@ venv/
 *.weights
 static/uploads/*
 !static/uploads/.gitkeep
+
+# Environment and runtime data
+.env
+var/
+
+# Web app
+apps/web/node_modules/
+apps/web/.next/
+apps/web/next-env.d.ts
+*.tsbuildinfo
+*.egg-info/

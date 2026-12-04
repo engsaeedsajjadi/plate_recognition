@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plate-recognition-enterprise"
+version = "0.1.0"
+description = "PLATE RECOGNITION ENTERPRISE — Automatic Number Plate Recognition platform for Iranian plates"
+requires-python = ">=3.12"
+readme = "README.md"
+dependencies = [
+    "numpy>=1.26",
+    "opencv-python-headless>=4.8,<5",  # OpenCV 5 removed the Darknet importer used by the YOLOv3 adapter
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "sqlalchemy[asyncio]>=2.0.30",
+    "asyncpg>=0.29",
+    "alembic>=1.13",
+    "redis>=5.0",
+    "celery>=5.4",
+    "python-multipart>=0.0.9",
+]
+ocr = [
+    "hezar>=1.0,<2",
+]
+legacy = [
+    "flask>=3.0",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",
+    "ruff>=0.5",
+]
+
+# The installable distribution is the AI engine (`ai`). The API (`apps/api/app`) is an application,
+# run with `--app-dir apps/api` / PYTHONPATH=apps/api, not installed as a library.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ai*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.cfg", "*.names"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+# pelak.py is the legacy Flask demo, kept unchanged until it is migrated onto ai/ in Phase 2.
+extend-exclude = ["apps/web", "pelak.py"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "ai", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # Persian text in strings/comments is intentional
+    "S101",                         # assert is fine in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"apps/api/tests/**" = ["S105", "S106"]
+"ai/tests/**" = ["S105", "S106"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["apps/api/tests", "ai/tests"]
+pythonpath = ["apps/api", "."]
+markers = [
+    "requires_weights: needs the YOLOv3 weights file (set ANPR_DETECTOR_WEIGHTS)",
+    "requires_ocr_model: needs the Hezar OCR model (network access to Hugging Face or a local cache)",
+]

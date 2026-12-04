@@ -1,0 +1,102 @@
+# Development / single-site stack: PostgreSQL, Redis, migrations, API, Celery worker, dashboard, Nginx.
+#   cp .env.example .env   # then edit secrets
+#   docker compose up --build
+# Open http://localhost:8080
+name: anpr
+
+x-api-env: &api-env
+  ANPR_ENVIRONMENT: ${ANPR_ENVIRONMENT:-development}
+  ANPR_SECRET_KEY: ${ANPR_SECRET_KEY:?set ANPR_SECRET_KEY in .env}
+  ANPR_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-anpr}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-anpr}
+  ANPR_REDIS_URL: redis://redis:6379/0
+  ANPR_LOG_FORMAT: json
+  ANPR_LOG_LEVEL: ${ANPR_LOG_LEVEL:-INFO}
+  ANPR_STORAGE_ROOT: /app/var/storage
+  ANPR_GIT_COMMIT: ${ANPR_GIT_COMMIT:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-anpr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-anpr}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+    image: anpr-api:${ANPR_IMAGE_TAG:-dev}
+    environment: *api-env
+    working_dir: /app/apps/api
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: anpr-api:${ANPR_IMAGE_TAG:-dev}
+    environment: *api-env
+    volumes:
+      - storage:/app/var/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    image: anpr-api:${ANPR_IMAGE_TAG:-dev}
+    environment: *api-env
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=${ANPR_WORKER_CONCURRENCY:-2}"]
+    volumes:
+      - storage:/app/var/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker.celery_app inspect ping -d celery@$$HOSTNAME --timeout 5 >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  web:
+    build: { context: apps/web, dockerfile: ../../infrastructure/docker/web.Dockerfile }
+    image: anpr-web:${ANPR_IMAGE_TAG:-dev}
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${ANPR_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  storage:

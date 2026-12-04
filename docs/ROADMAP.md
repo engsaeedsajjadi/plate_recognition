@@ -1,0 +1,15 @@
+# Roadmap
+
+Phases are implemented strictly in order. Status per item lives in `IMPLEMENTATION_STATUS.md`.
+
+| Phase | Scope | Deliverable | Status |
+|---|---|---|---|
+| 0 | Repository audit | `docs/audit/*` | COMPLETE |
+| 1 | Foundation: FastAPI, PostgreSQL, Alembic, Redis, Celery, logging, health, Next.js shell, Docker, CI | Runnable foundation | PARTIALLY COMPLETE (Docker/CI not yet executed) |
+| 2 | AI engine: detector adapters (Darknet/OpenCV, ONNX Runtime), OCR adapters (Hezar CRNN), letterbox preprocessing, normalisation, Iranian plate format registry, confidence policy, `recognition_results` + `model_versions`, storage abstraction, `POST /recognition/image`, review workflow data model; legacy `pelak.py` moved onto the engine | Working recognition engine | NOT STARTED |
+| 3 | Auth (Argon2id, JWT + refresh rotation), organisations, branches, users, roles/permissions, tenant isolation (+ RLS), cameras, vehicles, traffic events, audit logs | Enterprise API | NOT STARTED |
+| 4 | Dashboard: design system, login, dashboard KPIs, recognition UI, traffic history, vehicles, cameras, organisations, reports | Enterprise dashboard | NOT STARTED |
+| 5 | RTSP ingestion workers, bounded queues, tracking, event generation, duplicate suppression, WebSocket | Live ANPR | NOT STARTED |
+| 6 | Access rules + decision engine, barrier adapter interface + simulator, parking sessions/capacity/tariffs | Access & parking | NOT STARTED |
+| 7 | Edge agent, persistent queue, sync with idempotency/backoff/dead-letter, `docker-compose.edge.yml` | Hybrid deployment | NOT STARTED |
+| 8 | Security review, performance baselines, backup/restore, metrics, `docker-compose.production.yml`, release | Production candidate | NOT STARTED |
