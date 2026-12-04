@@ -50,7 +50,7 @@ A feature is COMPLETE only when it works and is covered by a test that was actua
 | Recognition endpoints protected | PARTIALLY COMPLETE | refused in production until auth (Phase 3); open in development |
 | Legacy `pelak.py` on the shared engine | COMPLETE | `legacy_tests/test_pelak.py` (fake models); real OCR not run |
 | AI evaluation (accuracy) | BLOCKED | no labelled dataset |
-| Worker Docker image (PyTorch CPU + Hezar) | NOT VERIFIED | Dockerfile target `worker` written; next CI run builds it |
+| Worker Docker image (PyTorch CPU + Hezar) | COMPLETE (build) | built in CI run `47302778413`; not started against real models |
 
 ## Phases 3–8: NOT IMPLEMENTED
 
