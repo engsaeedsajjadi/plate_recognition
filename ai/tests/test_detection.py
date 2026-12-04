@@ -57,11 +57,14 @@ def test_corrupt_weights_is_reported(tmp_path: Path) -> None:
 
 # --- ONNX adapter, verified with synthetic graphs that emit fixed predictions -----------------------
 
-onnx = pytest.importorskip("onnx")
-pytest.importorskip("onnxruntime")
+requires_onnx = pytest.mark.skipif(
+    not all(__import__("importlib.util").util.find_spec(m) for m in ("onnx", "onnxruntime")),
+    reason="onnx and onnxruntime are required (pip install '.[dev]')",
+)
 
 
 def _constant_model(path: Path, prediction: np.ndarray, size: int) -> Path:
+    import onnx
     from onnx import TensorProto, helper, numpy_helper
 
     # output = prediction + 0 * mean(input): depends on the input so the runtime keeps the graph honest.
@@ -86,6 +89,7 @@ def _constant_model(path: Path, prediction: np.ndarray, size: int) -> Path:
     return path
 
 
+@requires_onnx
 def test_onnx_yolov8_layout_maps_boxes_back_through_letterbox(tmp_path: Path) -> None:
     from ai.detection.onnx import OnnxYoloDetector
 
@@ -107,6 +111,7 @@ def test_onnx_yolov8_layout_maps_boxes_back_through_letterbox(tmp_path: Path) ->
     assert detector.info.kind == "detector" and len(detector.info.sha256 or "") == 64
 
 
+@requires_onnx
 def test_onnx_yolov5_layout_uses_objectness(tmp_path: Path) -> None:
     from ai.detection.onnx import OnnxYoloDetector
 
@@ -117,6 +122,7 @@ def test_onnx_yolov5_layout_uses_objectness(tmp_path: Path) -> None:
     assert [d.confidence for d in detections] == pytest.approx([0.81])
 
 
+@requires_onnx
 def test_onnx_rejects_unexpected_output_shape(tmp_path: Path) -> None:
     from ai.detection.onnx import OnnxYoloDetector
 
