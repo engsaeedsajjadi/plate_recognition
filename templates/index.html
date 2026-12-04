@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>پلاک‌یاب</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+    <style>
+        :root { --bg:#2b2d31; --card:#3a3c42; --accent:#1E90FF; --accent-h:#4169E1; --text:#fff; --muted:#b5b8bf; --err:#FF6347; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Vazirmatn', 'Vazir', Tahoma, sans-serif; background: var(--bg); color: var(--text);
+               margin: 0; padding: 20px 16px; display: flex; flex-direction: column; align-items: center; }
+        .header { width: 100%; max-width: 800px; padding: 10px 0; border-bottom: 1px solid #555; font-size: 20px; font-weight: 700; }
+        .main { width: 100%; max-width: 800px; margin-top: 20px; text-align: center; }
+        form { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
+        .btn { background: var(--accent); color: var(--text); border: none; padding: 10px 20px; border-radius: 6px;
+               cursor: pointer; font-family: inherit; font-size: 15px; transition: background-color .3s; }
+        .btn:hover { background: var(--accent-h); }
+        .btn:disabled { opacity: .6; cursor: wait; }
+        .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+        .error { color: var(--err); margin-top: 16px; }
+        .input-image { margin-top: 20px; max-width: 100%; max-height: 360px; border-radius: 10px; }
+        .result { background: var(--card); border-radius: 12px; padding: 16px; margin-top: 20px;
+                  display: flex; flex-direction: column; align-items: center; gap: 12px; }
+        .plate-crop { max-width: 100%; width: 320px; height: 100px; object-fit: contain; background: #555; border-radius: 8px; }
+        .meta { color: var(--muted); font-size: 13px; }
+
+        /* پلاک ایرانی: همیشه چپ‌به‌راست نمایش داده می‌شود تا ترتیب اجزا به‌هم نریزد */
+        .iran-plate { direction: ltr; unicode-bidi: isolate; display: inline-flex; align-items: stretch;
+                      background: #fff; color: #000; border: 3px solid #000; border-radius: 8px;
+                      font-size: 30px; font-weight: 700; overflow: hidden; height: 64px; }
+        .iran-plate .flag { width: 34px; background: #0a3d91; color: #fff; font-size: 10px;
+                            display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 4px 0; }
+        .iran-plate .flag .stripes { width: 18px; height: 12px; margin-bottom: auto; margin-top: 4px;
+                            background: linear-gradient(#239f40 33%, #fff 33% 66%, #da0000 66%); }
+        .iran-plate .main-part { display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+        .iran-plate .region { border-left: 3px solid #000; padding: 2px 10px; display: flex; flex-direction: column;
+                              align-items: center; justify-content: center; line-height: 1; }
+        .iran-plate .region small { font-size: 11px; font-weight: 400; margin-bottom: 4px; }
+        .raw-text { direction: ltr; unicode-bidi: isolate; font-size: 22px; background: var(--accent);
+                    padding: 8px 18px; border-radius: 8px; display: inline-block; }
+    </style>
+</head>
+<body>
+    <div class="header">پلاک‌یاب</div>
+    <div class="main">
+        <form method="POST" enctype="multipart/form-data" onsubmit="this.querySelector('.btn').disabled=true; this.querySelector('.btn').value='در حال پردازش...';">
+            <input type="file" name="file" accept="image/jpeg,image/png,image/bmp,image/webp" required>
+            <input type="submit" value="تشخیص پلاک" class="btn">
+        </form>
+        <div class="hint">حداکثر حجم فایل: ۱۰ مگابایت</div>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        {% if input_image %}
+            <img class="input-image" src="{{ url_for('static', filename=input_image) }}" alt="تصویر ورودی">
+        {% endif %}
+
+        {% for p in plates %}
+            <div class="result">
+                <img class="plate-crop" src="{{ url_for('static', filename=p.image) }}" alt="تصویر پلاک {{ loop.index }}">
+                {% if p.parts %}
+                    <div class="iran-plate" aria-label="پلاک {{ p.raw }}">
+                        <div class="flag"><span class="stripes"></span>I.R.<br>IRAN</div>
+                        <div class="main-part">
+                            <span>{{ p.parts.two }}</span>
+                            <span>{{ p.parts.letter }}</span>
+                            <span>{{ p.parts.three }}</span>
+                        </div>
+                        <div class="region"><small>ایران</small>{{ p.parts.region }}</div>
+                    </div>
+                {% elif p.raw %}
+                    <div class="raw-text">{{ p.raw }}</div>
+                    <div class="meta">متن خوانده شد اما با قالب پلاک ایرانی تطبیق نداشت.</div>
+                {% else %}
+                    <div class="meta">متن پلاک خوانده نشد.</div>
+                {% endif %}
+                <div class="meta">اطمینان تشخیص پلاک: {{ p.confidence }}٪</div>
+            </div>
+        {% endfor %}
+    </div>
+</body>
+</html>

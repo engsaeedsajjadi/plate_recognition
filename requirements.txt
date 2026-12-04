@@ -1,0 +1,4 @@
+flask>=3.0
+opencv-python>=4.8,<5   # OpenCV 5 دیگر فایل‌های Darknet (YOLOv3) را نمی‌خواند
+numpy
+hezar

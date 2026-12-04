@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.weights
+static/uploads/*
+!static/uploads/.gitkeep
