@@ -14,6 +14,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
+# old pip in the base image has published advisories
+RUN pip install --upgrade "pip>=26.2"
+
 RUN groupadd --system anpr && useradd --system --gid anpr --home /app anpr
 WORKDIR /app
 

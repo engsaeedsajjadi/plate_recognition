@@ -20,7 +20,7 @@ jobs:
       # scanners and the application get separate environments, so only our dependencies are audited
       - run: |
           pip install bandit pip-audit semgrep
-          python -m venv /tmp/app && /tmp/app/bin/pip install -q ".[api]"
+          python -m venv /tmp/app && /tmp/app/bin/pip install -q -U pip && /tmp/app/bin/pip install -q ".[api]"
       - name: Python static analysis (bandit, medium and high)
         run: bandit -q -r apps/api/app ai scripts -x ai/tests -ll --skip B310
       - name: Python dependency advisories
