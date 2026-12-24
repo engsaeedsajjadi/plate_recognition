@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 
 import { AppHeader } from "@/components/app-header";
 import { PreferencesProvider } from "@/components/preferences";
+import { AppShell } from "@/components/shell";
 
 import "./globals.css";
 
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col bg-canvas text-ink">
         <PreferencesProvider>
           <AppHeader />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+            <AppShell>{children}</AppShell>
+          </main>
         </PreferencesProvider>
       </body>
     </html>

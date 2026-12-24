@@ -5,4 +5,5 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname) } },
   test: { include: ["tests/**/*.test.ts"], environment: "node" },
+  oxc: { jsx: { runtime: "automatic" } },
 });
