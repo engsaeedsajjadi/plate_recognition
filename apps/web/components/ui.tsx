@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from "react";
 
 import { usePreferences } from "@/components/preferences";
+import { plateSegments } from "@/lib/plate";
 import { api, apiFetch } from "@/lib/session";
 import { S, type StringKey } from "@/lib/strings";
 
@@ -364,9 +365,15 @@ export function AuthImage({ url, alt, className }: { url: string; alt: string; c
 
 export function Plate({ text }: { text: string }) {
   return (
-    <bdi dir="rtl" className="inline-block whitespace-nowrap rounded border-2 border-ink/60 px-2 py-0.5 font-bold tracking-wide">
-      {text || "—"}
-    </bdi>
+    <span dir="ltr" className="inline-flex items-baseline gap-1.5 whitespace-nowrap rounded border-2 border-ink/60 px-2 py-0.5 font-bold tracking-wide">
+      {text
+        ? plateSegments(text).map((segment, i) => (
+            <bdi key={i} className={i === 3 ? "border-s-2 border-ink/60 ps-1.5" : undefined}>
+              {segment}
+            </bdi>
+          ))
+        : "—"}
+    </span>
   );
 }
 
