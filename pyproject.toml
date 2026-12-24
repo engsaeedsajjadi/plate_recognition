@@ -36,6 +36,7 @@ onnx = [
 ]
 ocr = [
     "requests>=2.31",  # imported by hezar but not declared by it
+    "pillow>=10",  # needed by the hezar image processor, also undeclared
     "hezar>=1.0,<2",
 ]
 legacy = [
