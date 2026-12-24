@@ -42,7 +42,7 @@ Health endpoints are unauthenticated by design (probes). Their detail strings ar
 | GET | `/recognition/results` | Search: `plate` (substring, any digit script; matches original or corrected text), `decision`, `review_status`, `created_from`, `created_to`, `limit` (1–200), `offset`. Returns `{items,total,limit,offset}`. |
 | GET | `/recognition/results/{id}` | Result with review history. |
 | GET | `/recognition/results/{id}/crop` | Plate crop (JPEG). |
-| POST | `/recognition/results/{id}/review` | `{"action":"confirm"\|"correct"\|"reject","corrected_text"?,"reason"?,"reviewer"}`. Corrections are normalised and must match a registered plate format (`422 invalid_plate` otherwise). Original OCR fields are never changed. |
+| POST | `/recognition/results/{id}/review` | `{"action":"confirm"\|"correct"\|"reject","corrected_text"?,"reason"?}`. Corrections are normalised and must match a registered plate format (`422 invalid_plate` otherwise). Original OCR fields are never changed. |
 | GET | `/recognition/engine` | Which models a worker (or the API process in inline mode) has loaded; `503` when no worker answers. |
 
 Upload errors: `413 file_too_large|image_too_large`, `415 unsupported_type`, `422 corrupt_image|empty_file`.
@@ -73,3 +73,18 @@ Users with several memberships (and platform super admins) select the organisati
 The role to permission matrix is in `apps/api/app/modules/identity/permissions.py`. Recognition uploads take
 optional `branch_id` / `camera_id` query parameters. The review body no longer has a `reviewer` field: the
 signed-in user is recorded. Camera stream URLs are write-only.
+
+## Traffic, access, parking and edge
+
+| Method and path | Permission |
+|---|---|
+| `GET events` (`plate`, `camera_id`), `POST events` (manual passage) | `recognition:read` / `review` |
+| `GET/POST access/rules`, `PATCH/DELETE access/rules/{id}`, `POST access/check` (dry run) | `access:read` / `access:write` |
+| `GET access/decisions`, `POST access/decisions` (operator override) | `access:read` / `recognition:review` |
+| `GET/POST parking/facilities`, `PATCH parking/facilities/{id}`, `GET parking/occupancy` | `parking:read` / `parking:write` |
+| `GET parking/sessions`, `POST parking/sessions/{id}/close` | `parking:read` / `parking:write` |
+| `GET alerts`, `PATCH alerts/{id}` (acknowledge) | `recognition:read` / `review` |
+| `GET analytics/overview`, `GET reports/traffic`, `GET reports/parking` (CSV) | `recognition:read` / `parking:read` |
+| `POST cameras/{id}/test` | `camera:write` |
+| `GET/POST api-keys`, `DELETE api-keys/{id}` | `user:write` |
+| `POST edge/events` | header `X-API-Key`; repeat-safe by `source_event_id` |

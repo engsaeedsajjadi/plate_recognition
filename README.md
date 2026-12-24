@@ -3,10 +3,10 @@
 Automatic Number Plate Recognition (ANPR) platform for Iranian vehicle plates, being built from the
 original single-file Flask demo into a modular, multi-tenant product (cloud, on-premise and edge).
 
-> **Status:** early development. Phase 0 (audit) and Phase 1 (foundation) are done; Phase 2
-> (recognition engine and API) is partially complete — the Hezar OCR model has not yet been executed in
-> testing. Enterprise modules, live cameras, access control and parking are **not implemented yet**. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the honest,
-> per-feature state and [docs/ROADMAP.md](docs/ROADMAP.md) for the plan.
+> **Status:** working pre-release. Recognition, users and roles, dashboard, live camera service, access
+> rules, parking and an edge agent exist. **Not verified** with a physical camera or barrier, and there is
+> no accuracy figure yet. See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) and
+> [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Repository layout
 
@@ -93,4 +93,4 @@ After the stack is up, create the first administrator once:
 docker compose exec api python -m app.cli create-admin --email you@example.com --organization "My Company" --slug my-company
 ```
 
-Then open `/docs`, call `POST /api/v1/auth/login`, and put the `access_token` into **Authorize**.
+Then open <http://localhost:8080> and sign in.

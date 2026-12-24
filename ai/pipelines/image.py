@@ -57,7 +57,8 @@ class ConfidencePolicy:
 @dataclass(frozen=True, slots=True)
 class PipelineConfig:
     crop_padding: float = 0.05
-    deskew: bool = True
+    deskew: bool = False
+    """Off: on the sample photos in-plane rotation lowered OCR accuracy (scripts/ocr_check.py)."""
     enhance_contrast: bool = False
     max_plates: int = 10
 

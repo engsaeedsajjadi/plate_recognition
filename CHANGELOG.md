@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Phases 4–8
+
+- Dashboard with sign-in and pages for every module; plates shown in their physical order.
+- Live camera service with multi-frame voting and a video simulator; access rules, parking, alerts, reports.
+- Edge agent with offline queue, production compose with TLS, backup and restore scripts.
+- Fixed: worker image lacked `requests`, `pillow`, `packaging` and a writable model cache, so OCR could not
+  run in Docker. Deskew disabled by default.
+
 ## Unreleased — Phase 3
 
 - Added authentication, roles, organisations, branches, members, audit log, cameras and vehicles.
