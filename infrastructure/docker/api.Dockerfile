@@ -40,5 +40,7 @@ RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
 COPY apps/api /app/apps/api
 RUN mkdir -p /app/var/storage /app/var/hezar-cache && chown -R anpr:anpr /app/var
 USER anpr
-ENV ANPR_OCR_CACHE_DIR=/app/var/hezar-cache
+# Hezar and Hugging Face also write under $HOME: keep every model cache in the writable volume.
+ENV HOME=/app/var/hezar-cache \
+    ANPR_OCR_CACHE_DIR=/app/var/hezar-cache
 CMD ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO"]
