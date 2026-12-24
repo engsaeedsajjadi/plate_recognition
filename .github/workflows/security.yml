@@ -17,11 +17,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install bandit pip-audit semgrep ".[api]"
+      # scanners and the application get separate environments, so only our dependencies are audited
+      - run: |
+          pip install bandit pip-audit semgrep
+          python -m venv /tmp/app && /tmp/app/bin/pip install -q ".[api]"
       - name: Python static analysis (bandit, medium and high)
         run: bandit -q -r apps/api/app ai scripts -x ai/tests -ll --skip B310
       - name: Python dependency advisories
-        run: pip-audit --skip-editable
+        # GHSA-rr9w-vmjp-9cg9: Pillow ImageMath crash, no release with the fix yet; we do not use ImageMath.
+        run: >
+          pip-audit --path "$(/tmp/app/bin/python -c 'import site; print(site.getsitepackages()[0])')"
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Semgrep
         run: >
           semgrep scan --metrics=off --error

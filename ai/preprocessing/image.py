@@ -65,7 +65,7 @@ def _header_size(data: bytes) -> tuple[int, int]:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)  # we apply our own limit
-            with Image.open(io.BytesIO(data)) as header:
+            with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "BMP")) as header:
                 return header.size
     except Image.DecompressionBombError as exc:
         raise ImageDecodeError("image_too_large", "The image has too many pixels") from exc

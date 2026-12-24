@@ -14,6 +14,9 @@ RUN npm run build
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+# The server only runs node: drop the package managers (and their advisories) and patch the base.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 RUN addgroup -S anpr && adduser -S anpr -G anpr
 COPY --from=build --chown=anpr:anpr /app/.next/standalone ./
 COPY --from=build --chown=anpr:anpr /app/.next/static ./.next/static
