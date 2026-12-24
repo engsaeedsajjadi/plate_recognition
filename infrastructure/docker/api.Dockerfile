@@ -36,7 +36,7 @@ FROM base AS worker
 # CPU-only PyTorch keeps the image ~1 GB instead of pulling CUDA libraries. Build a CUDA variant separately.
 RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install ".[api,onnx,ocr]" \
-    && python -c "import cv2, onnxruntime, hezar, ai.pipelines; assert hasattr(cv2.dnn, 'readNetFromDarknet')"
+    && python -c "import cv2, onnxruntime, ai.pipelines; from hezar.models import Model; assert hasattr(cv2.dnn, 'readNetFromDarknet')"
 COPY apps/api /app/apps/api
 RUN mkdir -p /app/var/storage /app/var/hezar-cache && chown -R anpr:anpr /app/var
 USER anpr

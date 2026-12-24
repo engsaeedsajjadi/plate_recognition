@@ -29,11 +29,13 @@ api = [
     "argon2-cffi>=23.1",
     "pyjwt>=2.9",
     "cryptography>=42",
+    "packaging>=24",  # needed by the Celery worker ping and not always pulled in
 ]
 onnx = [
     "onnxruntime>=1.18",
 ]
 ocr = [
+    "requests>=2.31",  # imported by hezar but not declared by it
     "hezar>=1.0,<2",
 ]
 legacy = [
