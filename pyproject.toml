@@ -11,6 +11,7 @@ readme = "README.md"
 dependencies = [
     "numpy>=1.26",
     "opencv-python-headless>=4.8,<5",  # OpenCV 5 removed the Darknet importer used by the YOLOv3 adapter
+    "tzdata>=2024.1",  # time zones on Windows and slim images
 ]
 
 [project.optional-dependencies]

@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 
 import anyio
 import cv2
+import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -58,7 +59,7 @@ class Origin:
     organization_id: uuid.UUID
     branch_id: uuid.UUID | None
     camera_id: uuid.UUID | None
-    user_id: uuid.UUID
+    user_id: uuid.UUID | None
 
 
 async def create_run(
@@ -102,6 +103,43 @@ async def create_run(
     session.add(run)
     await session.commit()
     log.info("Recognition run created", extra={"run_id": str(run_id), "bytes": len(data)})
+    return run
+
+
+async def save_camera_recognition(
+    session: AsyncSession,
+    storage: Storage,
+    origin: Origin,
+    frame: np.ndarray,
+    recognition: ImageRecognition,
+) -> RecognitionRun:
+    """Keep the evidence frame and reading of a camera passage, so it can be reviewed. No commit."""
+    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    if not ok:
+        raise RuntimeError("could not encode camera frame")
+    data = encoded.tobytes()
+    run_id = uuid.uuid4()
+    now = _now()
+    key = f"recognition/{origin.organization_id}/{now:%Y/%m/%d}/{run_id}/original.jpg"
+    await anyio.to_thread.run_sync(storage.put, key, data)
+    run = RecognitionRun(
+        id=run_id,
+        organization_id=origin.organization_id,
+        branch_id=origin.branch_id,
+        camera_id=origin.camera_id,
+        status="processing",
+        source="camera",
+        content_type="image/jpeg",
+        image_sha256=hashlib.sha256(data).hexdigest(),
+        image_key=key,
+        width=int(frame.shape[1]),
+        height=int(frame.shape[0]),
+        started_at=now,
+    )
+    session.add(run)
+    await session.flush()
+    await _persist(session, storage, run, recognition)
+    await session.flush()
     return run
 
 

@@ -1,4 +1,4 @@
-"""Camera registry. Connecting to streams is not implemented yet (live ANPR phase)."""
+"""Camera registry. Streams are read by the camera service (``app.camera.worker``)."""
 
 from __future__ import annotations
 
@@ -7,13 +7,15 @@ from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+import anyio
 from fastapi import APIRouter, Request
 from pydantic import AfterValidator, BaseModel, StringConstraints
 from sqlalchemy import select
 
+from app.camera.source import probe
 from app.core.deps import Allowed, Principal, SessionDep, SettingsDep, audit, not_found
 from app.core.errors import AppError
-from app.core.security import encrypt_secret
+from app.core.security import decrypt_secret, encrypt_secret
 from app.modules.cameras.models import Camera
 from app.modules.identity.permissions import Permission
 from app.modules.identity.router import commit_unique, org_branch
@@ -65,6 +67,8 @@ class CameraOut(BaseModel):
     stream_address: str | None
     has_stream: bool
     is_active: bool
+    connection: str
+    last_seen_at: datetime | None
     created_at: datetime
 
 
@@ -79,6 +83,8 @@ def _out(c: Camera) -> CameraOut:
         has_stream=c.stream_url_encrypted is not None,
         is_active=c.is_active,
         created_at=c.created_at,
+        connection=c.connection,
+        last_seen_at=c.last_seen_at,
     )
 
 
@@ -184,3 +190,25 @@ async def update_camera(
     await commit_unique(session, "This branch already has a camera with that name")
     await session.refresh(camera)
     return _out(camera)
+
+
+class ProbeOut(BaseModel):
+    ok: bool
+    width: int | None = None
+    height: int | None = None
+
+
+@router.post("/{camera_id}/test", response_model=ProbeOut)
+async def test_camera(
+    session: SessionDep,
+    settings: SettingsDep,
+    principal: Allowed(Permission.CAMERA_WRITE),
+    camera_id: uuid.UUID,
+):
+    """Open the stream once and read a frame."""
+    camera = await org_camera(session, principal, camera_id)
+    url = decrypt_secret(settings, camera.stream_url_encrypted) if camera.stream_url_encrypted else None
+    if url is None:
+        raise AppError("no_stream", "This camera has no usable stream URL", status_code=409)
+    size = await anyio.to_thread.run_sync(probe, url)
+    return ProbeOut(ok=False) if size is None else ProbeOut(ok=True, width=size[0], height=size[1])

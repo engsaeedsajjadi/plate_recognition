@@ -6,6 +6,7 @@ from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -84,6 +85,14 @@ class Settings(BaseSettings):
     policy_auto_accept: float = Field(default=0.85, ge=0, le=1)
     policy_review: float = Field(default=0.5, ge=0, le=1)
 
+    # --- traffic ------------------------------------------------------------
+    timezone: str = "Asia/Tehran"
+    """Time zone of access-rule hours and of "today" in statistics."""
+    event_dedupe_s: int = Field(default=30, ge=0, le=3600)
+    """A repeated sighting of a plate by the same camera within this window is not a new passage."""
+    camera_interval_s: float = Field(default=0.5, ge=0.05, le=10)
+    camera_min_reads: int = Field(default=3, ge=1, le=20)
+
     # --- logging ------------------------------------------------------------
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "console"] = "json"
@@ -106,6 +115,15 @@ class Settings(BaseSettings):
             if "*" in self.cors_origins:
                 raise ValueError("ANPR_CORS_ORIGINS must not contain '*' in production")
         return self
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown time zone {value!r}") from exc
+        return value
 
     @property
     def broker_url(self) -> str:
