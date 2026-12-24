@@ -5,6 +5,7 @@
 - Dashboard with sign-in and pages for every module; plates shown in their physical order.
 - Live camera service with multi-frame voting and a video simulator; access rules, parking, alerts, reports.
 - Edge agent with offline queue, production compose with TLS, backup and restore scripts.
+- Security test run: eight classes of findings fixed, security workflow added (`docs/SECURITY_TESTING.md`).
 - Fixed: worker image lacked `requests`, `pillow`, `packaging` and a writable model cache, so OCR could not
   run in Docker. Deskew disabled by default.
 

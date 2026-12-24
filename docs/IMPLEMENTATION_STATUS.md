@@ -111,7 +111,8 @@ NOT IMPLEMENTED.
 |---|---|
 | Production compose override with TLS | configuration checked in CI; not deployed |
 | Backup and restore scripts | COMPLETE (round trip in CI) |
-| Automated security/penetration testing, load testing, metrics, image retention | NOT IMPLEMENTED |
+| Security scans in CI, regression tests, one internal attack/fuzz/load run | COMPLETE, see [SECURITY_TESTING.md](SECURITY_TESTING.md) |
+| Independent penetration test, capacity testing, metrics, image retention | NOT IMPLEMENTED |
 
 Known security notes: dashboard tokens are kept in `localStorage`; users with `camera:write` can make the
 server open any rtsp/http address (the test only reports success and frame size).
