@@ -73,7 +73,7 @@ jobs:
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors http://localhost:8080/api/v1/health/ready
           curl -fsS -o /dev/null http://localhost:8080/
           docker compose exec -T -e ANPR_ADMIN_PASSWORD=ci-smoke-password api \
-            python -m app.cli create-admin --email ci@example.com --organization CI --slug ci
+            python -m app.cli create-admin --email ci@example.com --organization CI --slug ci-smoke
           curl -fsS -H 'Content-Type: application/json' \
             -d '{"email":"ci@example.com","password":"ci-smoke-password"}' \
             http://localhost:8080/api/v1/auth/login > /dev/null
