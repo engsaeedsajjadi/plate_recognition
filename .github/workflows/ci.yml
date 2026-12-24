@@ -99,5 +99,6 @@ jobs:
             -v "$PWD/infrastructure/nginx/tls.conf:/etc/nginx/conf.d/default.conf:ro" \
             -v "$PWD/infrastructure/nginx/site.inc:/etc/nginx/anpr/site.inc:ro" \
             -v /tmp/tls:/etc/nginx/tls:ro nginx:1.27-alpine nginx -t
+      - name: Logs
         if: failure()
         run: docker compose logs --tail 80
