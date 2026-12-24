@@ -1,0 +1,35 @@
+# Production overrides: docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build
+# Serves HTTPS; put fullchain.pem and privkey.pem in the folder named by ANPR_TLS_DIR.
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres: *logging
+  redis: *logging
+  migrate:
+    environment: { ANPR_ENVIRONMENT: production }
+  api:
+    <<: *logging
+    restart: always
+    environment: { ANPR_ENVIRONMENT: production }
+  worker:
+    <<: *logging
+    restart: always
+    environment: { ANPR_ENVIRONMENT: production }
+  camera:
+    <<: *logging
+    restart: always
+    environment: { ANPR_ENVIRONMENT: production }
+  web: *logging
+  nginx:
+    <<: *logging
+    restart: always
+    ports: !override
+      - "${ANPR_HTTPS_PORT:-443}:443"
+      - "${ANPR_HTTP_PORT:-80}:80"
+    volumes: !override
+      - ./infrastructure/nginx/tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infrastructure/nginx/site.inc:/etc/nginx/anpr/site.inc:ro
+      - ${ANPR_TLS_DIR:?set ANPR_TLS_DIR to the folder with fullchain.pem and privkey.pem}:/etc/nginx/tls:ro

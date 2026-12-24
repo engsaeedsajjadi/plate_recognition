@@ -129,6 +129,7 @@ services:
       - "${ANPR_HTTP_PORT:-8080}:80"
     volumes:
       - ./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infrastructure/nginx/site.inc:/etc/nginx/anpr/site.inc:ro
     depends_on:
       api: { condition: service_healthy }
       web: { condition: service_healthy }
