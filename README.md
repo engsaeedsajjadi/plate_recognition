@@ -84,3 +84,13 @@ See [docs/architecture/AI_PIPELINE.md](docs/architecture/AI_PIPELINE.md) and
 Model weights are never committed. The detector weights' provenance and licence are unknown
 (see [docs/audit/TECHNICAL_RISKS.md](docs/audit/TECHNICAL_RISKS.md)); confirm them before any
 commercial distribution. No accuracy figures are published until a labelled evaluation set exists.
+
+## First sign-in
+
+After the stack is up, create the first administrator once:
+
+```
+docker compose exec api python -m app.cli create-admin --email you@example.com --organization "My Company" --slug my-company
+```
+
+Then open `/docs`, call `POST /api/v1/auth/login`, and put the `access_token` into **Authorize**.

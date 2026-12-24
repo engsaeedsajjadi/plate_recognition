@@ -51,8 +51,23 @@ def sanitize_filename(name: str | None) -> str | None:
 # --- submission ----------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class Origin:
+    """Who submitted an image and where it belongs."""
+
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID | None
+    camera_id: uuid.UUID | None
+    user_id: uuid.UUID
+
+
 async def create_run(
-    session: AsyncSession, storage: Storage, settings: Settings, data: bytes, filename: str | None
+    session: AsyncSession,
+    storage: Storage,
+    settings: Settings,
+    data: bytes,
+    filename: str | None,
+    origin: Origin,
 ) -> RecognitionRun:
     """Validate and store an uploaded image and create a queued run."""
     try:
@@ -66,11 +81,15 @@ async def create_run(
 
     run_id = uuid.uuid4()
     now = _now()
-    key = f"recognition/{now:%Y/%m/%d}/{run_id}/original{_EXTENSIONS[mime]}"
+    key = f"recognition/{origin.organization_id}/{now:%Y/%m/%d}/{run_id}/original{_EXTENSIONS[mime]}"
     await anyio.to_thread.run_sync(storage.put, key, data)
 
     run = RecognitionRun(
         id=run_id,
+        organization_id=origin.organization_id,
+        branch_id=origin.branch_id,
+        camera_id=origin.camera_id,
+        submitted_by=origin.user_id,
         status="queued",
         source="upload",
         original_filename=sanitize_filename(filename),
@@ -142,6 +161,8 @@ async def _persist(
         session.add(
             RecognitionResult(
                 run_id=run.id,
+                organization_id=run.organization_id,
+                branch_id=run.branch_id,
                 plate_index=plate.index,
                 box_x1=plate.box.x1,
                 box_y1=plate.box.y1,
@@ -241,10 +262,24 @@ async def wait_for_run(
 # --- queries -------------------------------------------------------------------------------------
 
 
-async def get_run(session: AsyncSession, run_id: uuid.UUID) -> RecognitionRun:
+@dataclass(frozen=True)
+class Scope:
+    """Tenant filter applied to every read and review."""
+
+    organization_id: uuid.UUID
+    branch_id: uuid.UUID | None = None
+
+    def conditions(self, model: type[RecognitionRun] | type[RecognitionResult]) -> list:
+        found = [model.organization_id == self.organization_id]
+        if self.branch_id is not None:
+            found.append(model.branch_id == self.branch_id)
+        return found
+
+
+async def get_run(session: AsyncSession, run_id: uuid.UUID, scope: Scope) -> RecognitionRun:
     run = await session.scalar(
         select(RecognitionRun)
-        .where(RecognitionRun.id == run_id)
+        .where(RecognitionRun.id == run_id, *scope.conditions(RecognitionRun))
         .options(
             selectinload(RecognitionRun.results),
             selectinload(RecognitionRun.detector_version),
@@ -258,9 +293,11 @@ async def get_run(session: AsyncSession, run_id: uuid.UUID) -> RecognitionRun:
 
 
 async def get_result(
-    session: AsyncSession, result_id: uuid.UUID, *, with_reviews: bool = False
+    session: AsyncSession, result_id: uuid.UUID, scope: Scope, *, with_reviews: bool = False
 ) -> RecognitionResult:
-    stmt = select(RecognitionResult).where(RecognitionResult.id == result_id)
+    stmt = select(RecognitionResult).where(
+        RecognitionResult.id == result_id, *scope.conditions(RecognitionResult)
+    )
     if with_reviews:
         stmt = stmt.options(selectinload(RecognitionResult.reviews))
     result = await session.scalar(stmt.execution_options(populate_existing=True))
@@ -280,8 +317,10 @@ class ResultFilters:
     offset: int = 0
 
 
-async def list_results(session: AsyncSession, filters: ResultFilters) -> tuple[list[RecognitionResult], int]:
-    conditions = []
+async def list_results(
+    session: AsyncSession, filters: ResultFilters, scope: Scope
+) -> tuple[list[RecognitionResult], int]:
+    conditions = scope.conditions(RecognitionResult)
     if filters.plate:
         plate = normalize_plate_text(filters.plate)
         # match the original reading or a reviewer's correction
@@ -317,15 +356,19 @@ _NEW_STATUS = {"confirm": "confirmed", "correct": "corrected", "reject": "reject
 async def review_result(
     session: AsyncSession,
     result_id: uuid.UUID,
+    scope: Scope,
     *,
     action: str,
     reviewer: str,
+    reviewer_id: uuid.UUID,
     corrected_text: str | None,
     reason: str | None,
 ) -> RecognitionResult:
     """Record a review. The original OCR output is never modified; history is append-only."""
     result = await session.scalar(
-        select(RecognitionResult).where(RecognitionResult.id == result_id).with_for_update()
+        select(RecognitionResult)
+        .where(RecognitionResult.id == result_id, *scope.conditions(RecognitionResult))
+        .with_for_update()
     )
     if result is None:
         raise AppError("not_found", "Recognition result not found", status_code=404)
@@ -350,7 +393,8 @@ async def review_result(
         previous_text=result.final_text,
         corrected_text=normalized_correction,
         reason=reason,
-        reviewer=reviewer.strip(),
+        reviewer=reviewer,
+        reviewer_id=reviewer_id,
         created_at=_now(),
     )
     session.add(review)
@@ -363,4 +407,4 @@ async def review_result(
         result.final_text = result.normalized_text
     await session.commit()
     log.info("Recognition result reviewed", extra={"result_id": str(result_id), "action": action})
-    return await get_result(session, result_id, with_reviews=True)
+    return await get_result(session, result_id, scope, with_reviews=True)

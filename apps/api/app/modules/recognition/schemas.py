@@ -94,11 +94,6 @@ class ReviewIn(BaseModel):
     action: Literal["confirm", "correct", "reject"]
     corrected_text: str | None = Field(default=None, max_length=32)
     reason: str | None = Field(default=None, max_length=1000)
-    reviewer: str = Field(
-        min_length=1,
-        max_length=255,
-        description="Reviewer identity (replaced by the authenticated user in Phase 3)",
-    )
 
     @model_validator(mode="after")
     def _corrected_text_rules(self) -> ReviewIn:

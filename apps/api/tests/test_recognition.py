@@ -26,6 +26,7 @@ from ai.types import BoundingBox, Detection, OcrResult
 from app.modules.recognition import engine
 from app.services.storage import LocalFileStorage, StorageError
 from tests.conftest import API_DIR, TEST_DATABASE_URL, TEST_REDIS_URL
+from tests.helpers import new_branch, new_member, new_tenant
 
 pytestmark = pytest.mark.usefixtures("clean_recognition_tables")
 
@@ -64,6 +65,7 @@ def install_fake_engine(*plates: tuple[str, float, float]) -> None:
 @pytest.fixture
 async def api(client_factory, tmp_path: Path) -> AsyncIterator[AsyncClient]:
     async with client_factory(recognition_execution="inline", storage_root=tmp_path / "storage") as client:
+        client.headers.update(await new_tenant(client))
         yield client
 
 
@@ -143,6 +145,7 @@ async def test_rejects_oversized_upload(client_factory, tmp_path: Path) -> None:
     async with client_factory(
         recognition_execution="inline", storage_root=tmp_path, upload_max_bytes=2048
     ) as client:
+        client.headers.update(await new_tenant(client))
         response = await upload(client, jpeg())
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "file_too_large"
@@ -153,6 +156,7 @@ async def test_missing_model_fails_the_run_with_a_clear_error(client_factory, tm
     async with client_factory(
         recognition_execution="inline", storage_root=tmp_path, detector_weights=tmp_path / "missing.weights"
     ) as client:
+        client.headers.update(await new_tenant(client))
         body = (await upload(client, jpeg())).json()
         status_response = await client.get("/api/v1/recognition/engine")
     assert body["status"] == "failed"
@@ -221,10 +225,10 @@ async def test_review_workflow_preserves_original(api: AsyncClient) -> None:
     result = (await upload(api, jpeg())).json()["results"][0]
     url = f"/api/v1/recognition/results/{result['id']}/review"
 
-    invalid = await api.post(url, json={"action": "correct", "corrected_text": "garbage", "reviewer": "op1"})
+    invalid = await api.post(url, json={"action": "correct", "corrected_text": "garbage"})
     assert invalid.status_code == 422 and invalid.json()["error"]["code"] == "invalid_plate"
 
-    missing_text = await api.post(url, json={"action": "correct", "reviewer": "op1"})
+    missing_text = await api.post(url, json={"action": "correct"})
     assert missing_text.status_code == 422 and missing_text.json()["error"]["code"] == "validation_error"
 
     corrected = await api.post(
@@ -233,10 +237,10 @@ async def test_review_workflow_preserves_original(api: AsyncClient) -> None:
             "action": "correct",
             "corrected_text": "۱۲ ج ۳۴۵ ۶۷",
             "reason": "OCR misread letter",
-            "reviewer": "op1",
         },
     )
     body = corrected.json()
+    email = (await api.get("/api/v1/auth/me")).json()["email"]
     assert corrected.status_code == 200, body
     assert body["review_status"] == "corrected"
     assert body["corrected_text"] == "12ج34567" and body["final_text"] == "12ج34567"
@@ -250,13 +254,13 @@ async def test_review_workflow_preserves_original(api: AsyncClient) -> None:
         "previous_text": "12چ34567",
         "corrected_text": "12ج34567",
         "reason": "OCR misread letter",
-        "reviewer": "op1",
+        "reviewer": email,
     }
 
     found = (await api.get("/api/v1/recognition/results", params={"plate": "12ج"})).json()
     assert found["total"] == 1
 
-    confirmed = (await api.post(url, json={"action": "confirm", "reviewer": "supervisor"})).json()
+    confirmed = (await api.post(url, json={"action": "confirm"})).json()
     assert confirmed["review_status"] == "confirmed"
     assert confirmed["final_text"] == "12چ34567" and confirmed["corrected_text"] is None
     assert [r["action"] for r in confirmed["reviews"]] == ["correct", "confirm"]
@@ -264,9 +268,7 @@ async def test_review_workflow_preserves_original(api: AsyncClient) -> None:
     detail = (await api.get(f"/api/v1/recognition/results/{result['id']}")).json()
     assert len(detail["reviews"]) == 2
 
-    unknown = await api.post(
-        f"/api/v1/recognition/results/{uuid.uuid4()}/review", json={"action": "reject", "reviewer": "x"}
-    )
+    unknown = await api.post(f"/api/v1/recognition/results/{uuid.uuid4()}/review", json={"action": "reject"})
     assert unknown.status_code == 404
 
 
@@ -284,11 +286,46 @@ async def test_process_run_is_idempotent(api: AsyncClient, tmp_path: Path) -> No
     assert len(again["results"]) == 1  # not duplicated
 
 
-async def test_endpoints_refused_in_production_until_auth_exists(client_factory, tmp_path: Path) -> None:
-    async with client_factory(environment="production", secret_key="x" * 40, storage_root=tmp_path) as client:
-        response = await client.get("/api/v1/recognition/results")
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "authentication_not_configured"
+async def test_recognition_is_isolated_between_tenants_and_needs_permission(api: AsyncClient) -> None:
+    install_fake_engine(("12ب34567", 0.99, 0.99))
+    body = (await upload(api, jpeg())).json()
+    result = body["results"][0]
+    other = await new_tenant(api)
+    for url in (
+        f"/api/v1/recognition/jobs/{body['id']}",
+        body["image"]["url"],
+        result["crop_url"],
+        f"/api/v1/recognition/results/{result['id']}",
+    ):
+        assert (await api.get(url, headers=other)).status_code == 404, url
+    review_url = f"/api/v1/recognition/results/{result['id']}/review"
+    assert (await api.post(review_url, headers=other, json={"action": "reject"})).status_code == 404
+    assert (await api.get("/api/v1/recognition/results", headers=other)).json()["total"] == 0
+
+    viewer, _ = await new_member(api, dict(api.headers), "viewer")
+    denied = await api.post(
+        "/api/v1/recognition/image", headers=viewer, files={"file": ("a.jpg", jpeg(), "image/jpeg")}
+    )
+    assert denied.status_code == 403
+    assert (await api.post(review_url, headers=viewer, json={"action": "reject"})).status_code == 403
+
+    vehicle = (await api.post("/api/v1/vehicles", json={"plate": "12ب34567"})).json()
+    history = (await api.get(f"/api/v1/vehicles/{vehicle['id']}/history")).json()
+    assert [h["result_id"] for h in history["items"]] == [result["id"]]
+
+
+async def test_branch_and_camera_are_recorded_and_checked(api: AsyncClient) -> None:
+    install_fake_engine(("12ب34567", 0.99, 0.99))
+    branch = await new_branch(api, dict(api.headers), "HQ")
+    files = {"file": ("a.jpg", jpeg(), "image/jpeg")}
+    ok = await api.post("/api/v1/recognition/image", params={"branch_id": branch}, files=files)
+    assert ok.status_code == 200
+    manager, _ = await new_member(api, dict(api.headers), "branch_manager", branch)
+    assert (await api.get("/api/v1/recognition/results", headers=manager)).json()["total"] == 1
+    foreign = await api.post(
+        "/api/v1/recognition/image", params={"branch_id": str(uuid.uuid4())}, files=files
+    )
+    assert foreign.status_code == 404
 
 
 def test_storage_rejects_unsafe_keys(tmp_path: Path) -> None:
@@ -321,6 +358,7 @@ async def test_worker_mode_end_to_end_with_real_celery_worker(client_factory, tm
         async with client_factory(
             recognition_execution="worker", storage_root=storage, recognition_wait_s=30
         ) as client:
+            client.headers.update(await new_tenant(client))
             response = await upload(client, jpeg())
             body = response.json()
             engine_info = await client.get("/api/v1/recognition/engine")

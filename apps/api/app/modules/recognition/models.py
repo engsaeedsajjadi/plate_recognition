@@ -2,7 +2,8 @@
 
 Original recognition output (raw/normalised text, confidences) is immutable; corrections live in
 ``corrected_text``/``final_text`` and every review action is appended to ``recognition_reviews``.
-Organisation scoping is added with the tenancy module (Phase 3).
+Runs and results carry the organisation (and optional branch); rows from before authentication
+existed have neither and are not visible through the API.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -59,8 +61,14 @@ class RecognitionRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(_in("status", RUN_STATUSES), name="status"),
         Index("ix_recognition_runs_created_at", "created_at"),
         Index("ix_recognition_runs_status", "status"),
+        Index("ix_recognition_runs_org_created", "organization_id", "created_at"),
+        ForeignKeyConstraint(["branch_id", "organization_id"], ["branches.id", "branches.organization_id"]),
     )
 
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    branch_id: Mapped[uuid.UUID | None]
+    camera_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cameras.id"))
+    submitted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(16), default="queued")
     source: Mapped[str] = mapped_column(String(32), default="upload")
     original_filename: Mapped[str | None] = mapped_column(String(255))
@@ -98,9 +106,13 @@ class RecognitionResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Index("ix_recognition_results_normalized_text", "normalized_text"),
         Index("ix_recognition_results_review_status", "review_status"),
         Index("ix_recognition_results_created_at", "created_at"),
+        Index("ix_recognition_results_org_plate", "organization_id", "final_text"),
+        ForeignKeyConstraint(["branch_id", "organization_id"], ["branches.id", "branches.organization_id"]),
     )
 
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recognition_runs.id", ondelete="CASCADE"))
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    branch_id: Mapped[uuid.UUID | None]
     plate_index: Mapped[int] = mapped_column(Integer)
     box_x1: Mapped[int] = mapped_column(Integer)
     box_y1: Mapped[int] = mapped_column(Integer)
@@ -150,7 +162,8 @@ class RecognitionReview(UUIDPrimaryKeyMixin, Base):
     corrected_text: Mapped[str | None] = mapped_column(String(64))
     reason: Mapped[str | None] = mapped_column(Text)
     reviewer: Mapped[str] = mapped_column(String(255))
-    """Free-text identity until authentication exists (Phase 3 replaces it with a user reference)."""
+    """The reviewer's email at the time of the review."""
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     result: Mapped[RecognitionResult] = relationship(back_populates="reviews")

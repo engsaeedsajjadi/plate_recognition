@@ -20,8 +20,12 @@ from app.core.errors import ErrorResponse, register_error_handlers
 from app.core.logging import configure_logging
 from app.database.session import Database
 from app.middleware.request_context import RequestContextMiddleware, SecurityHeadersMiddleware
+from app.modules.cameras.router import router as cameras_router
 from app.modules.health.router import router as health_router
+from app.modules.identity.auth_router import router as auth_router
+from app.modules.identity.router import router as identity_router
 from app.modules.recognition.router import router as recognition_router
+from app.modules.vehicles.router import router as vehicles_router
 from app.services.redis_client import create_redis
 from app.services.storage import LocalFileStorage
 from app.worker.celery_app import create_celery
@@ -69,14 +73,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=settings.cors_origins,
             allow_credentials=True,
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+            allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Organization-ID"],
             expose_headers=["X-Request-ID"],
         )
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.is_production)
     app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health_router, prefix=settings.api_prefix)
-    app.include_router(recognition_router, prefix=settings.api_prefix)
+    for router in (auth_router, identity_router, cameras_router, vehicles_router, recognition_router):
+        app.include_router(router, prefix=settings.api_prefix)
     return app
 
 

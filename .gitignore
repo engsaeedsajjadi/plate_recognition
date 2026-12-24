@@ -16,3 +16,6 @@ apps/web/.next/
 apps/web/next-env.d.ts
 *.tsbuildinfo
 *.egg-info/
+
+# Local Redis snapshot
+dump.rdb

@@ -78,3 +78,7 @@ def client_factory():
             yield c
 
     return factory
+
+
+ADMIN_EMAIL = "root@example.test"
+ADMIN_PASSWORD = "correct-horse-battery"

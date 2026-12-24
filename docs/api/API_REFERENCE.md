@@ -53,3 +53,23 @@ Result fields: `raw_text` (exact OCR output), `normalized_text`, `display_text` 
 `detection_confidence`, `ocr_confidence`, `validation_score`, `confidence`, `validation{status,format,category,parts,issues}`,
 `decision`, `review_status`, `corrected_text`, `final_text`. Media are served only through these endpoints;
 storage paths are never returned.
+
+## Authentication and tenancy (Phase 3)
+
+All endpoints except `health/*`, `auth/login` and `auth/refresh` need `Authorization: Bearer <access_token>`.
+Users with several memberships (and platform super admins) select the organisation with `X-Organization-ID`.
+
+| Method and path | Permission |
+|---|---|
+| `POST auth/login`, `auth/refresh`, `auth/logout`, `auth/password`, `GET auth/me` | own account |
+| `GET/POST organizations`, `PATCH organizations/{id}` | platform super admin |
+| `GET/POST branches`, `PATCH branches/{id}` | `branch:read` / `branch:write` |
+| `GET/POST users`, `PATCH users/{id}` | `user:read` / `user:write` |
+| `GET/POST cameras`, `GET/PATCH cameras/{id}` | `camera:read` / `camera:write` |
+| `GET/POST vehicles`, `GET/PATCH vehicles/{id}`, `GET vehicles/{id}/history` | `vehicle:read` / `vehicle:write` |
+| `recognition/*` | `recognition:read` / `submit` / `review` |
+| `GET audit-logs` | `audit:read` |
+
+The role to permission matrix is in `apps/api/app/modules/identity/permissions.py`. Recognition uploads take
+optional `branch_id` / `camera_id` query parameters. The review body no longer has a `reviewer` field: the
+signed-in user is recorded. Camera stream URLs are write-only.

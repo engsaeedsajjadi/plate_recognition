@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.config import get_settings
+from app.database import models as _models  # noqa: F401 - register every table for foreign keys
 from app.worker.celery_app import celery_app
 
 

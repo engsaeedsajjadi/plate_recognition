@@ -12,7 +12,18 @@ from fastapi.responses import Response as RawResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.deps import (
+    Allowed,
+    IdentityDep,
+    Principal,
+    SessionDep,
+    SettingsDep,
+    audit,
+)
 from app.core.errors import AppError, ErrorResponse
+from app.modules.cameras.router import org_camera
+from app.modules.identity.permissions import Permission
+from app.modules.identity.router import org_branch
 from app.modules.recognition import service
 from app.modules.recognition.engine import engine_status
 from app.modules.recognition.models import RecognitionResult, RecognitionRun
@@ -33,40 +44,24 @@ from app.modules.recognition.schemas import (
 from app.services.storage import ObjectNotFoundError, Storage
 
 
-def get_settings_dep(request: Request) -> Settings:
-    return request.app.state.settings
-
-
 def get_storage(request: Request) -> Storage:
     return request.app.state.storage
-
-
-async def get_session(request: Request):
-    async for session in request.app.state.db.session():
-        yield session
-
-
-def require_pre_auth_access(settings: Annotated[Settings, Depends(get_settings_dep)]) -> None:
-    """Recognition data is personal data. Until authentication exists (Phase 3) these endpoints are
-    refused in production so an unauthenticated deployment cannot expose them."""
-    if settings.is_production:
-        raise AppError(
-            "authentication_not_configured",
-            "Recognition endpoints are disabled in production until authentication is available",
-            status_code=403,
-        )
 
 
 router = APIRouter(
     prefix="/recognition",
     tags=["recognition"],
-    dependencies=[Depends(require_pre_auth_access)],
-    responses={403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
 )
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
-SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
 StorageDep = Annotated[Storage, Depends(get_storage)]
+Reader = Allowed(Permission.RECOGNITION_READ)
+Submitter = Allowed(Permission.RECOGNITION_SUBMIT)
+Reviewer = Allowed(Permission.RECOGNITION_REVIEW)
+
+
+def _scope(principal: Principal) -> service.Scope:
+    return service.Scope(principal.organization_id, principal.branch_id)
 
 
 # --- mapping -------------------------------------------------------------------------------------
@@ -139,10 +134,34 @@ async def _read_upload(file: UploadFile, settings: Settings) -> bytes:
     return data
 
 
-async def _submit(request: Request, session: AsyncSession, file: UploadFile) -> RecognitionRun:
+async def _origin(
+    session: AsyncSession, principal: Principal, branch_id: uuid.UUID | None, camera_id: uuid.UUID | None
+) -> service.Origin:
+    """Resolve branch and camera inside the caller's organisation and branch scope."""
+    if camera_id:
+        camera = await org_camera(session, principal, camera_id)
+        if branch_id and branch_id != camera.branch_id:
+            raise AppError("invalid_request", "The camera is not in this branch", status_code=422)
+        branch_id = camera.branch_id
+    elif branch_id:
+        await org_branch(session, principal, branch_id)
+    else:
+        branch_id = principal.branch_id
+    return service.Origin(principal.organization_id, branch_id, camera_id, principal.user_id)
+
+
+async def _submit(
+    request: Request,
+    session: AsyncSession,
+    principal: Principal,
+    file: UploadFile,
+    branch_id: uuid.UUID | None,
+    camera_id: uuid.UUID | None,
+) -> RecognitionRun:
     state = request.app.state
+    origin = await _origin(session, principal, branch_id, camera_id)
     data = await _read_upload(file, state.settings)
-    return await service.create_run(session, state.storage, state.settings, data, file.filename)
+    return await service.create_run(session, state.storage, state.settings, data, file.filename, origin)
 
 
 def _dispatch_to_worker(request: Request, run_id: uuid.UUID) -> None:
@@ -161,16 +180,22 @@ def _dispatch_to_worker(request: Request, run_id: uuid.UUID) -> None:
     },
 )
 async def recognize_image(
-    request: Request, response: Response, session: SessionDep, file: Annotated[UploadFile, File()]
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    principal: Submitter,
+    file: Annotated[UploadFile, File()],
+    branch_id: uuid.UUID | None = None,
+    camera_id: uuid.UUID | None = None,
 ) -> RunOut:
     state = request.app.state
-    run = await _submit(request, session, file)
+    run = await _submit(request, session, principal, file, branch_id, camera_id)
     if state.settings.recognition_execution == "inline":
         await service.process_run(state.db.sessionmaker, state.storage, state.settings, run.id)
     else:
         _dispatch_to_worker(request, run.id)
         await service.wait_for_run(state.db.sessionmaker, run.id, state.settings.recognition_wait_s)
-    run = await service.get_run(session, run.id)
+    run = await service.get_run(session, run.id, _scope(principal))
     if run.status not in service.TERMINAL_STATUSES:
         response.status_code = status.HTTP_202_ACCEPTED
     return _run_out(request, run)
@@ -184,20 +209,26 @@ async def recognize_image(
     responses={413: {"model": ErrorResponse}, 415: {"model": ErrorResponse}},
 )
 async def create_job(
-    request: Request, session: SessionDep, background: BackgroundTasks, file: Annotated[UploadFile, File()]
+    request: Request,
+    session: SessionDep,
+    principal: Submitter,
+    background: BackgroundTasks,
+    file: Annotated[UploadFile, File()],
+    branch_id: uuid.UUID | None = None,
+    camera_id: uuid.UUID | None = None,
 ) -> RunOut:
     state = request.app.state
-    run = await _submit(request, session, file)
+    run = await _submit(request, session, principal, file, branch_id, camera_id)
     if state.settings.recognition_execution == "inline":
         background.add_task(service.process_run, state.db.sessionmaker, state.storage, state.settings, run.id)
     else:
         _dispatch_to_worker(request, run.id)
-    return _run_out(request, await service.get_run(session, run.id))
+    return _run_out(request, await service.get_run(session, run.id, _scope(principal)))
 
 
 @router.get("/jobs/{job_id}", response_model=RunOut, summary="Job status and results")
-async def get_job(request: Request, session: SessionDep, job_id: uuid.UUID) -> RunOut:
-    return _run_out(request, await service.get_run(session, job_id))
+async def get_job(request: Request, session: SessionDep, principal: Reader, job_id: uuid.UUID) -> RunOut:
+    return _run_out(request, await service.get_run(session, job_id, _scope(principal)))
 
 
 # --- results -------------------------------------------------------------------------------------
@@ -207,6 +238,7 @@ async def get_job(request: Request, session: SessionDep, job_id: uuid.UUID) -> R
 async def list_results(
     request: Request,
     session: SessionDep,
+    principal: Reader,
     plate: Annotated[
         str | None, Query(max_length=32, description="Substring of the plate (any digit script)")
     ] = None,
@@ -220,6 +252,7 @@ async def list_results(
     items, total = await service.list_results(
         session,
         service.ResultFilters(plate, decision, review_status, created_from, created_to, limit, offset),
+        _scope(principal),
     )
     return Page(
         items=[ResultOut(**_result_out(request, r)) for r in items], total=total, limit=limit, offset=offset
@@ -229,8 +262,10 @@ async def list_results(
 @router.get(
     "/results/{result_id}", response_model=ResultDetailOut, summary="One result with its review history"
 )
-async def get_result(request: Request, session: SessionDep, result_id: uuid.UUID) -> ResultDetailOut:
-    result = await service.get_result(session, result_id, with_reviews=True)
+async def get_result(
+    request: Request, session: SessionDep, principal: Reader, result_id: uuid.UUID
+) -> ResultDetailOut:
+    result = await service.get_result(session, result_id, _scope(principal), with_reviews=True)
     return ResultDetailOut(
         **_result_out(request, result), reviews=[ReviewOut.model_validate(r) for r in result.reviews]
     )
@@ -243,13 +278,30 @@ async def get_result(request: Request, session: SessionDep, result_id: uuid.UUID
     responses={422: {"model": ErrorResponse}},
 )
 async def review(
-    request: Request, session: SessionDep, result_id: uuid.UUID, body: ReviewIn
+    request: Request,
+    session: SessionDep,
+    principal: Reviewer,
+    identity: IdentityDep,
+    result_id: uuid.UUID,
+    body: ReviewIn,
 ) -> ResultDetailOut:
+    audit(
+        session,
+        request,
+        "recognition.reviewed",
+        actor_id=principal.user_id,
+        organization_id=principal.organization_id,
+        target_type="recognition_result",
+        target_id=result_id,
+        details={"action": body.action},
+    )
     result = await service.review_result(
         session,
         result_id,
+        _scope(principal),
         action=body.action,
-        reviewer=body.reviewer,
+        reviewer=identity.user.email,
+        reviewer_id=principal.user_id,
         corrected_text=body.corrected_text,
         reason=body.reason,
     )
@@ -274,16 +326,18 @@ async def _media(storage: Storage, key: str, content_type: str) -> RawResponse:
 
 
 @router.get("/jobs/{job_id}/image", response_class=RawResponse, summary="Original image of a job")
-async def job_image(session: SessionDep, storage: StorageDep, job_id: uuid.UUID) -> RawResponse:
-    run = await session.get(RecognitionRun, job_id)
-    if run is None:
-        raise AppError("not_found", "Recognition job not found", status_code=404)
+async def job_image(
+    session: SessionDep, storage: StorageDep, principal: Reader, job_id: uuid.UUID
+) -> RawResponse:
+    run = await service.get_run(session, job_id, _scope(principal))
     return await _media(storage, run.image_key, run.content_type)
 
 
 @router.get("/results/{result_id}/crop", response_class=RawResponse, summary="Plate crop of a result")
-async def result_crop(session: SessionDep, storage: StorageDep, result_id: uuid.UUID) -> RawResponse:
-    result = await service.get_result(session, result_id)
+async def result_crop(
+    session: SessionDep, storage: StorageDep, principal: Reader, result_id: uuid.UUID
+) -> RawResponse:
+    result = await service.get_result(session, result_id, _scope(principal))
     return await _media(storage, result.crop_key, "image/jpeg")
 
 
@@ -291,7 +345,9 @@ async def result_crop(session: SessionDep, storage: StorageDep, result_id: uuid.
 
 
 @router.get("/engine", response_model=EngineStatusOut, summary="Recognition engine and model status")
-async def get_engine_status(request: Request, response: Response, settings: SettingsDep) -> EngineStatusOut:
+async def get_engine_status(
+    request: Request, response: Response, settings: SettingsDep, _: Reader
+) -> EngineStatusOut:
     if settings.recognition_execution == "inline":
         info = await anyio.to_thread.run_sync(lambda: engine_status(settings, load=True))
         return EngineStatusOut(execution="inline", reachable=True, **info)

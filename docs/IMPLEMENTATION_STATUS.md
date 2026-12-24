@@ -61,3 +61,23 @@ A feature is COMPLETE only when it works and is covered by a test that was actua
 | Hugging Face unreachable from build environment | Hezar OCR never executed | Run the opt-in OCR test on a machine with access, or provide a cache directory |
 | Detector weights only on owner's machine; licence unknown | Real detection tests run only there | Owner to confirm licence |
 | No labelled evaluation dataset | No accuracy figures, thresholds uncalibrated | Collect and label an independent test set |
+
+## Phase 3 — enterprise backend: PARTIALLY COMPLETE
+
+| Item | Status |
+|---|---|
+| Login, rotating refresh tokens with reuse detection, logout, password change, login rate limit | COMPLETE |
+| Role/permission checks, organisation and branch scoping (cross-tenant tests) | COMPLETE |
+| Organisations, branches, members, append-only audit log | COMPLETE |
+| Vehicles with plate aliases and sighting history | COMPLETE |
+| Camera registry with encrypted stream URL | COMPLETE |
+| Camera connection test, health, snapshots | NOT IMPLEMENTED (Phase 5) |
+| Vehicle import/export | NOT IMPLEMENTED |
+| PostgreSQL Row Level Security | NOT IMPLEMENTED (isolation is application-level plus composite foreign keys) |
+| Custom roles, API keys, password reset by email | NOT IMPLEMENTED |
+| Dashboard login screen | NOT IMPLEMENTED (Phase 4) |
+| Docker stack with these changes | NOT VERIFIED |
+
+Notes: recognition rows created before migration 0003 have no organisation and are not visible through the API.
+Failed logins are audited without an organisation, so they do not appear in `GET audit-logs`.
+A duplicate email is reported as a conflict, which tells a member administrator that the address exists.

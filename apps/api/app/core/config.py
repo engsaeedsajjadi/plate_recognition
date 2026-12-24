@@ -35,6 +35,12 @@ class Settings(BaseSettings):
 
     # --- security -----------------------------------------------------------
     secret_key: SecretStr = SecretStr(_INSECURE_DEFAULT_SECRET)
+    encryption_key: SecretStr | None = None
+    """Protects stored camera stream URLs. Falls back to a key derived from ``secret_key``."""
+    access_token_ttl_s: int = Field(default=900, ge=60, le=3600)
+    refresh_token_ttl_s: int = Field(default=14 * 86400, ge=3600, le=90 * 86400)
+    login_max_failures: int = Field(default=5, ge=1, le=100)
+    login_lockout_s: int = Field(default=900, ge=10, le=86400)
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     enable_docs: bool = True
 

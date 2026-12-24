@@ -1,6 +1,8 @@
 # Development / single-site stack: PostgreSQL, Redis, migrations, API, Celery worker, dashboard, Nginx.
 #   cp .env.example .env   # then edit secrets
 #   docker compose up --build
+# First administrator (once, in a second terminal):
+#   docker compose exec api python -m app.cli create-admin --email you@example.com --organization "My Company" --slug my-company
 # Open http://localhost:8080
 name: anpr
 
@@ -9,6 +11,7 @@ x-api-env: &api-env
   ANPR_SECRET_KEY: ${ANPR_SECRET_KEY:?set ANPR_SECRET_KEY in .env}
   ANPR_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-anpr}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-anpr}
   ANPR_REDIS_URL: redis://redis:6379/0
+  ANPR_ENCRYPTION_KEY: ${ANPR_ENCRYPTION_KEY:-}
   ANPR_LOG_FORMAT: json
   ANPR_LOG_LEVEL: ${ANPR_LOG_LEVEL:-INFO}
   ANPR_STORAGE_ROOT: /app/var/storage

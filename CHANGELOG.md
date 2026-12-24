@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Phase 3
+
+- Added authentication, roles, organisations, branches, members, audit log, cameras and vehicles.
+- Recognition endpoints now require authentication and are scoped to the organisation and branch.
+- Nginx overwrites `X-Forwarded-For` so clients cannot spoof their address.
+
 ## [Unreleased] — `feature/phase-2-recognition-engine`
 
 ### Added
