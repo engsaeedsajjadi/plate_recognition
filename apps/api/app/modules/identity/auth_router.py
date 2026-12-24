@@ -49,23 +49,19 @@ def _limit_keys(request: Request, email: str) -> list[tuple[str, int]]:
     return [(f"login:fail:{account}", 1), (f"login:fail:ip:{ip}", 10)]
 
 
-async def _check_rate_limit(request: Request, settings: Settings, email: str) -> None:
+async def _consume(request: Request, settings: Settings, keys: list[tuple[str, int]]) -> None:
+    """Count the attempt *before* checking the password, so parallel requests cannot pass together."""
     try:
-        for key, factor in _limit_keys(request, email):
-            if int(await request.app.state.redis.get(key) or 0) >= settings.login_max_failures * factor:
-                raise AppError("too_many_attempts", "Too many failed logins. Try later.", status_code=429)
+        for key, factor in keys:
+            async with request.app.state.redis.pipeline(transaction=True) as pipe:
+                pipe.incr(key)
+                pipe.expire(key, settings.login_lockout_s, nx=True)
+                count, _ = await pipe.execute()
+            if count > settings.login_max_failures * factor:
+                raise AppError("too_many_attempts", "Too many failed attempts. Try later.", status_code=429)
     except RedisError as exc:  # fail closed: without the limiter, passwords could be guessed freely
         log.error("Login limiter unavailable", extra={"error": type(exc).__name__})
         raise AppError("unavailable", "Login is temporarily unavailable", status_code=503) from exc
-
-
-async def _record_failure(request: Request, settings: Settings, email: str) -> None:
-    redis = request.app.state.redis
-    for key, _ in _limit_keys(request, email):
-        async with redis.pipeline(transaction=True) as pipe:
-            pipe.incr(key)
-            pipe.expire(key, settings.login_lockout_s, nx=True)
-            await pipe.execute()
 
 
 def _issue(session: AsyncSession, settings: Settings, user_id: uuid.UUID, family_id: uuid.UUID) -> TokenOut:
@@ -99,15 +95,16 @@ async def _revoke(session: AsyncSession, *conditions) -> None:
 async def login(
     request: Request, response: Response, session: SessionDep, settings: SettingsDep, body: LoginIn
 ) -> TokenOut:
-    await _check_rate_limit(request, settings, body.email)
+    keys = _limit_keys(request, body.email)
+    await _consume(request, settings, keys)
     user = await session.scalar(select(User).where(User.email == body.email))
     valid = verify_password(body.password, user.password_hash if user else None)
     if not valid or user is None or not user.is_active:
-        await _record_failure(request, settings, body.email)
         audit(session, request, "auth.login_failed", actor_id=user.id if user else None)
         await session.commit()
         raise AppError("invalid_credentials", "Email or password is incorrect", status_code=401)
-    await request.app.state.redis.delete(_limit_keys(request, body.email)[0][0])
+    await request.app.state.redis.delete(keys[0][0])
+    await request.app.state.redis.decr(keys[1][0])  # only failures count against the address
     user.last_login_at = _now()
     tokens = _issue(session, settings, user.id, uuid.uuid4())
     audit(session, request, "auth.login", actor_id=user.id)
@@ -152,10 +149,17 @@ async def logout(request: Request, session: SessionDep, identity: IdentityDep) -
 
 @router.post("/password", status_code=204, summary="Change own password (ends all sessions)")
 async def change_password(
-    request: Request, session: SessionDep, identity: IdentityDep, body: PasswordChangeIn
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    identity: IdentityDep,
+    body: PasswordChangeIn,
 ) -> None:
+    key = f"password:fail:{identity.user.id}"
+    await _consume(request, settings, [(key, 1)])
     if not verify_password(body.current_password, identity.user.password_hash):
         raise AppError("invalid_credentials", "Current password is incorrect", status_code=400)
+    await request.app.state.redis.delete(key)
     identity.user.password_hash = hash_password(body.new_password)
     await _revoke(session, RefreshSession.user_id == identity.user.id)
     audit(session, request, "auth.password_changed", actor_id=identity.user.id)

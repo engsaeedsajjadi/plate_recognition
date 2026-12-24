@@ -26,7 +26,7 @@ from ai.types import ModelInfo
 from ai.validation import PlateValidator, normalize_plate_text
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.modules.recognition.engine import get_pipeline
+from app.modules.recognition.engine import get_pipeline, public_message
 from app.modules.recognition.models import ModelVersion, RecognitionResult, RecognitionReview, RecognitionRun
 from app.services.storage import Storage
 
@@ -274,7 +274,9 @@ async def process_run(
             run.status = "failed"
             run.error_code = code
             # Engine errors are configuration problems the operator must see; other errors stay internal.
-            run.error_message = str(exc)[:2000] if code == "engine_unavailable" else "Processing failed"
+            run.error_message = (
+                public_message(str(exc))[:2000] if code == "engine_unavailable" else "Processing failed"
+            )
             run.completed_at = _now()
             await session.commit()
         return run.status

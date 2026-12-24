@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import request_id_var
@@ -65,6 +66,20 @@ def register_error_handlers(app: FastAPI) -> None:
             for err in exc.errors()
         ]
         return _response(422, "validation_error", "Request validation failed", details)
+
+    @app.exception_handler(OverflowError)
+    async def _overflow(_: Request, exc: OverflowError) -> JSONResponse:
+        return _response(422, "invalid_value", "A value is out of range")
+
+    @app.exception_handler(DBAPIError)
+    async def _database_error(request: Request, exc: DBAPIError) -> JSONResponse:
+        # SQLSTATE class 22 (data exception) and driver-side argument errors come from the request
+        state = str(getattr(exc.orig, "sqlstate", "") or "")
+        if state.startswith("22") or "invalid input for query argument" in str(exc.orig):
+            return _response(
+                422, "invalid_value", "A value contains characters or a size that cannot be stored"
+            )
+        return await _unhandled(request, exc)
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from typing import Any
@@ -22,6 +23,14 @@ _lock = threading.Lock()
 _pipeline: RecognitionPipeline | None = None
 _last_error: str | None = None
 _last_failure_at: float = 0.0
+
+
+_DIRECTORIES = re.compile(r"(?:[A-Za-z]:)?(?:[\\/][^\\/\s:'\"]+)+[\\/]")
+
+
+def public_message(message: str) -> str:
+    """Error text safe for API clients: server folders are removed, file names stay (logs keep both)."""
+    return _DIRECTORIES.sub("", message)
 
 
 def engine_settings(settings: Settings) -> EngineSettings:
@@ -76,7 +85,7 @@ def engine_status(settings: Settings, *, load: bool = False) -> dict[str, Any]:
             pass
     pipeline = _pipeline
     if pipeline is None:
-        return {"loaded": False, "error": _last_error, "detector": None, "ocr": None}
+        return {"loaded": False, "error": public_message(_last_error or ""), "detector": None, "ocr": None}
     return {
         "loaded": True,
         "error": None,

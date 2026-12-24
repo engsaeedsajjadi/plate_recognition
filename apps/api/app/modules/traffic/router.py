@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import func, select
 
@@ -771,14 +771,9 @@ class IngestOut(BaseModel):
     duplicate: bool
 
 
-@router.post("/edge/events", response_model=IngestOut, tags=["edge"])
-async def ingest(
-    session: SessionDep,
-    settings: SettingsDep,
-    body: IngestIn,
-    x_api_key: Annotated[str | None, Header(max_length=128)] = None,
-):
-    """Passage sent by an edge agent. Safe to retry with the same ``source_event_id``."""
+async def edge_key(
+    session: SessionDep, x_api_key: Annotated[str | None, Header(max_length=128)] = None
+) -> ApiKey:
     key = None
     if x_api_key:
         key = await session.scalar(
@@ -786,6 +781,17 @@ async def ingest(
         )
     if key is None:
         raise unauthorized()
+    return key
+
+
+@router.post("/edge/events", response_model=IngestOut, tags=["edge"])
+async def ingest(
+    session: SessionDep,
+    settings: SettingsDep,
+    key: Annotated[ApiKey, Depends(edge_key)],
+    body: IngestIn,
+):
+    """Passage sent by an edge agent. Safe to retry with the same ``source_event_id``."""
     if body.camera_id:
         principal = Principal(key.id, key.organization_id, "viewer", key.branch_id, False)  # type: ignore[arg-type]
         await org_camera(session, principal, body.camera_id)

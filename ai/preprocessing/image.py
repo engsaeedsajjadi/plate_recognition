@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import warnings
 from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
+from PIL import Image
 
 from ai.types import BoundingBox
 
@@ -48,13 +51,26 @@ def decode_image(
     mime = detect_image_type(data)
     if mime is None:
         raise ImageDecodeError("unsupported_type", "Only JPEG, PNG, WebP and BMP images are accepted")
+    # Size from the header: a tiny file can expand to gigabytes once decoded.
+    width, height = _header_size(data)
+    if width * height > max_pixels:
+        raise ImageDecodeError("image_too_large", f"The image exceeds {max_pixels} pixels")
     image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ImageDecodeError("corrupt_image", "The image could not be decoded")
-    height, width = image.shape[:2]
-    if width * height > max_pixels:
-        raise ImageDecodeError("image_too_large", f"The image exceeds {max_pixels} pixels")
     return image, mime
+
+
+def _header_size(data: bytes) -> tuple[int, int]:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)  # we apply our own limit
+            with Image.open(io.BytesIO(data)) as header:
+                return header.size
+    except Image.DecompressionBombError as exc:
+        raise ImageDecodeError("image_too_large", "The image has too many pixels") from exc
+    except Exception as exc:  # Pillow raises many types for malformed files
+        raise ImageDecodeError("corrupt_image", "The image could not be decoded") from exc
 
 
 @dataclass(frozen=True, slots=True)

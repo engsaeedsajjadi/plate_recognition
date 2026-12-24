@@ -29,7 +29,7 @@ _LETTER_VARIANTS = str.maketrans(
     }
 )
 # Whitespace, ASCII separators, tatweel, ZWNJ/ZWJ and bidi controls.
-_STRIP = re.compile(r"[\s\-_|.,:/\\ـ​-‏‪-‮⁦-⁩]")
+_STRIP = re.compile(r"[\s\-_|.,:/\\\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 # A lone alef (or the spelled-out word) stands for the government letter "الف".
 _ALEF = re.compile(r"الف|ا")
 

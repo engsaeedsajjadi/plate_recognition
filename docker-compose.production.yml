@@ -13,7 +13,7 @@ services:
   api:
     <<: *logging
     restart: always
-    environment: { ANPR_ENVIRONMENT: production }
+    environment: { ANPR_ENVIRONMENT: production, ANPR_ENABLE_DOCS: "false" }
   worker:
     <<: *logging
     restart: always

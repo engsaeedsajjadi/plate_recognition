@@ -1,0 +1,44 @@
+name: security
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1" # new advisories appear without code changes
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install bandit pip-audit semgrep ".[api]"
+      - name: Python static analysis (bandit, medium and high)
+        run: bandit -q -r apps/api/app ai scripts -x ai/tests -ll --skip B310
+      - name: Python dependency advisories
+        run: pip-audit --skip-editable
+      - name: Semgrep
+        run: >
+          semgrep scan --metrics=off --error
+          --config p/python --config p/javascript --config p/react --config p/secrets
+          --config p/dockerfile --config p/docker-compose --config p/nginx .
+      - name: JavaScript dependency advisories
+        working-directory: apps/web
+        run: npm audit --audit-level=moderate
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f infrastructure/docker/api.Dockerfile --target api -t anpr-api:scan .
+      - run: docker build -f infrastructure/docker/web.Dockerfile -t anpr-web:scan apps/web
+      # Report only: base-image advisories often have no fix yet.
+      - uses: anchore/scan-action@v6
+        with: { image: "anpr-api:scan", fail-build: false, only-fixed: true, output-format: table }
+      - uses: anchore/scan-action@v6
+        with: { image: "anpr-web:scan", fail-build: false, only-fixed: true, output-format: table }
