@@ -13,6 +13,7 @@ from pathlib import Path
 
 import cv2
 
+from ai.ocr.base import OcrConfig
 from ai.ocr.hezar import HezarCrnnOcr
 from ai.preprocessing import crop_with_padding, deskew
 from ai.types import BoundingBox
@@ -28,20 +29,28 @@ SAMPLES = {
 
 def main(folder: str) -> int:
     ocr, validator = HezarCrnnOcr(), PlateValidator()
-    correct = 0
-    for name, (box, expected) in SAMPLES.items():
-        image = cv2.imread(str(Path(folder) / name))
-        crop = crop_with_padding(image, BoundingBox(*box), 0.02)
-        crop, _ = deskew(crop)
-        result = ocr.recognize([crop])[0]
-        read = validator.validate(result.text)
-        correct += read.normalized_text == expected
-        print(
-            f"{name}: expected={expected} raw={result.text!r} normalized={read.normalized_text} "
-            f"status={read.status} score={result.confidence:.3f}"
-        )
-    print(f"exact matches: {correct}/{len(SAMPLES)}")
-    return 0 if correct else 1
+    best = 0
+    # compare the preprocessing choices; "letterbox + deskew" is the pipeline default
+    for mode in ("letterbox", "stretch", "none"):
+        for straighten in (True, False):
+            ocr.config = OcrConfig(resize_mode=mode)
+            correct = 0
+            print(f"--- resize={mode} deskew={straighten}")
+            for name, (box, expected) in SAMPLES.items():
+                image = cv2.imread(str(Path(folder) / name))
+                crop = crop_with_padding(image, BoundingBox(*box), 0.02)
+                if straighten:
+                    crop, _ = deskew(crop)
+                result = ocr.recognize([crop])[0]
+                read = validator.validate(result.text)
+                correct += read.normalized_text == expected
+                print(
+                    f"{name}: expected={expected} read={read.normalized_text} "
+                    f"status={read.status} score={result.confidence:.3f}"
+                )
+            print(f"exact matches: {correct}/{len(SAMPLES)} (resize={mode} deskew={straighten})")
+            best = max(best, correct)
+    return 0 if best else 1
 
 
 if __name__ == "__main__":
